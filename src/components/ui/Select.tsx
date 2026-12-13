@@ -56,10 +56,7 @@ export function Select({
     : options;
 
   useEffect(() => {
-    if (!open) {
-      setSearch("");
-      return;
-    }
+    if (!open) return;
 
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -67,12 +64,14 @@ export function Select({
         !containerRef.current.contains(e.target as Node)
       ) {
         setOpen(false);
+        setSearch("");
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setOpen(false);
+        setSearch("");
       }
     };
 
@@ -107,7 +106,12 @@ export function Select({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          setOpen((prev) => {
+            if (prev) setSearch("");
+            return !prev;
+          });
+        }}
         className={cn(
           "flex h-11 w-full items-center justify-between gap-2 rounded-xl border bg-zinc-50/50 px-3.5 text-left font-sans text-xs sm:text-sm transition-all cursor-pointer",
           "focus:bg-white focus:outline-none focus:ring-2",
@@ -190,6 +194,7 @@ export function Select({
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
+                        setSearch("");
                       }}
                       className={cn(
                         "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left font-sans text-xs sm:text-sm transition-colors cursor-pointer",

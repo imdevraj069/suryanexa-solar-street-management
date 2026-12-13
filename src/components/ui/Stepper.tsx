@@ -10,11 +10,30 @@ export interface StepItem {
   shortTitle?: string;
 }
 
+const MOBILE_GRID_COLS: Record<number, string> = {
+  2: "grid-cols-2",
+  3: "grid-cols-3",
+  4: "grid-cols-4",
+  5: "grid-cols-5",
+  6: "grid-cols-6",
+  7: "grid-cols-7",
+};
+
+const DESKTOP_GRID_COLS: Record<number, string> = {
+  2: "sm:grid-cols-2",
+  3: "sm:grid-cols-3",
+  4: "sm:grid-cols-4",
+  5: "sm:grid-cols-5",
+  6: "sm:grid-cols-6",
+  7: "sm:grid-cols-7",
+};
+
 interface StepperProps {
   steps: readonly StepItem[];
   currentStep: number;
   maxCompletedStep: number;
   onStepClick?: (step: number) => void;
+  ariaLabel?: string;
   className?: string;
 }
 
@@ -23,10 +42,14 @@ export function Stepper({
   currentStep,
   maxCompletedStep,
   onStepClick,
+  ariaLabel = "Progress steps",
   className,
 }: StepperProps) {
+  const mobileCols = MOBILE_GRID_COLS[steps.length] || "grid-cols-6";
+  const desktopCols = DESKTOP_GRID_COLS[steps.length] || "sm:grid-cols-6";
+
   return (
-    <nav aria-label="Consignment steps" className={cn("w-full", className)}>
+    <nav aria-label={ariaLabel} className={cn("w-full", className)}>
       {/* Mobile Compact Progress Strip (< 640px) */}
       <div className="sm:hidden space-y-2.5">
         <div className="flex items-center justify-between text-xs">
@@ -40,7 +63,7 @@ export function Stepper({
             {Math.round((currentStep / steps.length) * 100)}%
           </span>
         </div>
-        <div className="grid grid-cols-6 gap-1.5">
+        <div className={cn("grid gap-1.5", mobileCols)}>
           {steps.map((s) => {
             const isActive = s.step === currentStep;
             const isCompleted = s.step < currentStep || s.step <= maxCompletedStep;
@@ -69,7 +92,7 @@ export function Stepper({
       </div>
 
       {/* Desktop / Tablet Full Pill Stepper */}
-      <ol className="hidden sm:grid sm:grid-cols-6 gap-2">
+      <ol className={cn("hidden sm:grid gap-2", desktopCols)}>
         {steps.map((s) => {
           const isActive = s.step === currentStep;
           const isCompleted = s.step < currentStep || s.step <= maxCompletedStep;

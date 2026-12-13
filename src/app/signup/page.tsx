@@ -23,8 +23,8 @@ import {
   signupSchema,
   type SignupFormValues,
 } from "@/lib/validators";
-import { authService } from "@/services/authService";
-import { AuthLayout } from "@/components/features/auth/AuthLayout";
+import { authService } from "@/services/trader/authService";
+import { AuthLayout } from "@/features/trader/components/auth/AuthLayout";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";

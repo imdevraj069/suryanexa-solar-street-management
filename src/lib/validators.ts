@@ -18,6 +18,27 @@ export const INDIAN_DL_REGEX =
   /^[A-Z]{2}[-\s]?\d{2}[-\s]?(?:[A-Z0-9]{2,4}[-\s]?)?\d{4,11}$/i;
 export const VEHICLE_PLATE_REGEX =
   /^(?:[A-Z]{2}\d{1,2}[A-Z]{1,3}\d{4}|\d{2}BH\d{4}[A-Z]{1,2})$/;
+export const SANGAM_ID_REGEX = /^SS-[A-Z]{2,6}-\d{3,5}$/;
+
+export const staffLoginSchema = z.object({
+  sangamId: z
+    .string()
+    .trim()
+    .transform((val) => val.toUpperCase())
+    .refine((val) => val.length > 0, "Enter your Surya Sangam ID")
+    .refine(
+      (val) =>
+        SANGAM_ID_REGEX.test(val) ||
+        val.includes("@") ||
+        /^[6-9]\d{9}$/.test(normalizeIndianPhone(val)),
+      "Enter a valid Surya Sangam ID (e.g. SS-ADM-001)"
+    ),
+  password: z
+    .string()
+    .min(6, "Password must be at least 6 characters"),
+});
+
+export type StaffLoginFormValues = z.infer<typeof staffLoginSchema>;
 
 export const loginSchema = z.object({
   identifier: z

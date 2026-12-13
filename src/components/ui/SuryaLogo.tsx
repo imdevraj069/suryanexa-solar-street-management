@@ -5,12 +5,14 @@ interface SuryaLogoProps {
   className?: string;
   compact?: boolean;
   darkText?: boolean;
+  subtitle?: string;
 }
 
 export function SuryaLogo({
   className,
   compact = false,
   darkText = true,
+  subtitle = "Trader Portal",
 }: SuryaLogoProps) {
   return (
     <div className={cn("inline-flex items-center gap-2.5 select-none", className)}>
@@ -35,7 +37,7 @@ export function SuryaLogo({
               darkText ? "text-zinc-500" : "text-zinc-400"
             )}
           >
-            Trader Portal
+            {subtitle}
           </span>
         </div>
       )}

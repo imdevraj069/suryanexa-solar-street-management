@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
@@ -41,6 +41,15 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+const emptySubscribe = () => () => {};
+function useIsClientMounted(): boolean {
+  return useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+}
+
 export function Modal({
   isOpen,
   onClose,
@@ -52,15 +61,11 @@ export function Modal({
   closeOnBackdropClick = true,
   className,
 }: ModalProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useIsClientMounted();
   const titleId = useId();
   const descId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Scroll-lock on body + documentElement
   useEffect(() => {

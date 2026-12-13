@@ -17,9 +17,9 @@ import {
 import { toast } from "sonner";
 import { loginSchema, type LoginFormValues } from "@/lib/validators";
 import { detectIdentifierType } from "@/lib/formatters";
-import { authService, DEMO_CREDENTIALS } from "@/services/authService";
-import { AuthLayout } from "@/components/features/auth/AuthLayout";
-import { ForgotPasswordModal } from "@/components/features/auth/ForgotPasswordModal";
+import { authService, DEMO_CREDENTIALS } from "@/services/trader/authService";
+import { AuthLayout } from "@/features/trader/components/auth/AuthLayout";
+import { ForgotPasswordModal } from "@/features/trader/components/auth/ForgotPasswordModal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -215,8 +215,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#ECEFF0]">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent" />
+        <div className="flex min-h-screen items-center justify-center bg-[#071311]">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-400 border-t-transparent" />
         </div>
       }
     >

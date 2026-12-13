@@ -1,73 +1,90 @@
-# Surya NEXA Trader Portal — Operations & Functioning Guide
+# Surya NEXA — Complete Operations & End-to-End Testing Guide
 
-This document explains how to run, operate, and understand the internal functioning of the **Surya NEXA Trader-Side Web Application** (a frontend-only solar street-light consignment monitoring and loading-proof platform).
-
-All 5 delivery phases are complete and active:
-- **Authentication & Profile**: `/login`, `/signup`, `/trader/profile`, cookie + `localStorage` session guard (`middleware.ts` + `TraderLayout`).
-- **5-Step Consignment Wizard + Review**: `/trader/consignments/new` with debounced draft autosave, inline item selection & custom item addition, E-Way Bill PDF/image persistence, Driver & Vehicle verification, live 60–180s video recording into IndexedDB, Loaded Product List reconciliation, and final submission (`NX-C-000001`).
-- **Dashboard & Consignment Tracking**: `/trader/dashboard`, `/trader/consignments`, and `/trader/consignments/[id]`.
+This guide explains how to operate both **strictly separated portals** of the **Surya NEXA Solar Street-Light Monitoring Platform** and run the full dispatch-to-handover operational loop in one browser.
 
 ---
 
-## 1. Running the Application Locally
+## 1. Starting the Application
 
-### Prerequisites
-- **Node.js** (`v20+`, verified on `v26.13.1`) and **npm** (`v10+`, verified on `11.20.0`).
-- **Internet access** on initial dev/build run so `next/font/google` can download `Onest` and `Poppins`.
-
-### Commands
 Run from `suryanexa Solar-street-management`:
 
 ```bash
 npm install
-npm run dev        # Start development server at http://localhost:3000
-npm run typecheck  # TypeScript check (tsc --noEmit)
+npm run dev        # Development server (http://localhost:3000) — includes Dev Field Simulator
+npm run typecheck  # TypeScript check
+npm run lint       # ESLint + cross-portal boundary check
 npm run build      # Production build
-npm run start      # Run production build
+npm run start      # Production server (hides dev simulator & dev overrides)
 ```
 
 ---
 
-## 2. How to Operate the Application
+## 2. Seeded Credentials & Portal Separation
 
-### 2.1. Sign In (`/login`) & Sign Up (`/signup`)
-- **Single Identifier Sign In**: Enter either your **email** or **10-digit `+91` mobile number** (starts `6–9`). The input detects type live (`Email` / `+91 Phone` badge).
-- **Demo Account**:
-  - Email: `trader@suryanexa.com`
-  - Phone: `+91 9876543210`
-  - Password: `Password@123`
-  - Click the compact **`Fill demo`** icon button on `/login` (or `/signup`) to populate demo credentials immediately.
-- **Forgot Password**: Opens a demo explanation modal reminding you of the seeded account.
-- **New Signups (`/signup`)**: Enter Business Name, Contact Person, Email, `+91` Phone, optional 15-char GSTIN, Password (with live 4-segment strength meter), and Confirm Password. New accounts start with an empty consignment and item list so you can test the full workflow from scratch (or add custom items / click **`Load 5 Sample Items`** inside Step 1 of the wizard).
+Only one portal session runs cleanly per login guard (`middleware.ts` enforces zero cross-portal cookie access):
 
-### 2.2. Navigating the Trader Portal (`/trader/*`)
-- **Desktop (`>= 1024px`)**: Use the left floating `#16232e` pill dock (`Dashboard`, `Consignments`, `New Consignment`, divider, `Profile & Settings`).
-- **Mobile (`< 1024px`, `360px+`)**: Use the fixed floating `#16232e` bottom navigation pill bar (`Dashboard`, `Consignments`, `New`, `Settings`) with emerald active pill highlight.
-- **Sign Out**: Scroll to the bottom of **Profile & Settings** (`/trader/profile`) and click **Logout**.
+| Portal | Login URL | Account | Identifier / ID | Password | Role Capabilities |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Trader** | `/login` | Demo Vendor | `trader@suryanexa.com` / `+91 9876543210` | `Password@123` | Catalogue, 5-step consignment wizard, 180s proof video, resubmit drafts |
+| **Management** | `/management/login` | Admin | `SS-ADM-001` | `Admin@123` | All verification, tracking, receipts, installations, QC, partners, payments, audit, settings, dev simulator |
+| **Management** | `/management/login` | POC Verifier | `SS-POC-001` | `Poc@12345` | Verification queue decisions, live tracking alerts, receipts, discrepancies, stage approvals, QC/handover |
+| **Management** | `/management/login` | Viewer | `SS-VWR-001` | `View@12345` | Strictly read-only across operational views; write buttons hidden, Admin modules blocked |
 
-### 2.3. Creating a Consignment (`/trader/consignments/new`)
-Progress is auto-saved as a draft in `consignmentService`. Refreshing the browser preserves your progress and prompts **`Resume your unfinished draft?`** on return.
-
-1. **Step 1 — Products**: Select items from your saved solar equipment or click **`Add Custom Item`** inline, adjust quantities, and optionally type or paste multi-line serial numbers for tracked items (displays live `entered / planned` badge and unit running total).
-2. **Step 2 — E-Way Bill**: Upload a PDF/JPG/PNG (max 10 MB), enter the 12-digit E-Way Bill number, validity date/time (expired bills are blocked; `< 24h` shows an amber warning), From/To states, and Invoice Value (INR).
-3. **Step 3 — Driver**: Enter driver name, `+91` phone, Indian DL number, licence expiry date (expired licences are blocked), and optional driver photo.
-4. **Step 4 — Vehicle**: Enter vehicle registration plate (auto-uppercased; supports standard and BH-series plates), vehicle type, optional tonnage capacity, and attach a **required** photo showing the number plate clearly (`Take photo` or `Upload`).
-5. **Step 5 — Loading Video & Loaded Product List**:
-   - Record a live **60–180 second** rear-camera video (auto-stops at 180s; gallery uploads disabled; camera flip & denied/no-camera fallbacks included).
-   - GPS coordinates and recorded timestamp appear in the UI (if GPS is denied, a `location missing` warning is flagged without blocking).
-   - Confirm actual loaded quantities below the video (any difference from Step 1 highlights the row in amber and requires a remark).
-   - *Dev QA Note*: When running `npm run dev` (`NODE_ENV=development`), subtle Dev QA controls allow simulating a 64s clip or bypassing the 60s wait on camera-less desktops.
-6. **Review & Submit**: Inspect all 5 steps (use `Edit` links to jump back), tick the accuracy declaration checkbox, and click **`Submit Consignment`**. A simulated progress bar runs and displays the generated Consignment ID (`NX-C-000001`) with status **`Loaded, Pending Surya Sangam Verification`**.
-
-### 2.4. Dashboard & Consignment Detail (`/trader/dashboard`, `/trader/consignments`, `/trader/consignments/[id]`)
-- **Dashboard**: Launch **`Start New Consignment`** and monitor **`Ongoing Consignments`** in a unified table (Consignment ID, Products & Quantity, Delivery Location, Partner & Vehicle No., Date, Amount, Status, and quick Track/Resume action).
-- **Consignments List**: Search by ID/plate/driver/EWB/product, filter by status, and inspect date-grouped sections (`Today`, `Yesterday`, formatted date).
-- **Consignment Detail**: View the read-only 5-stage verification timeline (`Dispatch Approved` and `In Transit` are locked as NEXA-controlled states), expand any section to preview/download the E-Way Bill, view vehicle/driver photos, or play the recorded loading video from IndexedDB. In development mode, click **`Simulate approval`** to advance status for demo testing.
+- Signing in with a Staff ID (`SS-ADM-001`) or staff email on `/login` returns `"Use the staff login"` (`/management/login`).
+- Signing in as Trader on `/management/login` returns `"Use the trader login"` (`/login`).
+- When signed in as Trader, visiting any `/management/*` URL redirects to `/trader/dashboard`; Staff hitting `/trader/*` redirects to `/management/dashboard`.
 
 ---
 
-## 3. Architecture & Storage Reset
+## 3. End-to-End Operational Walkthrough (Single Browser Loop)
 
-- All persistence runs exclusively through `src/services/*` (`authService`, `productService`, `consignmentService`, `mediaService`).
-- Metadata uses versioned `localStorage` keys (`suryanexa_trader_*_v1`) and binary files/videos use `IndexedDB` (`suryanexa_trader_media_db_v1` via `idb-keyval`).
-- To reset local demo state in your browser: clear `suryanexa_trader_*` keys in **DevTools → Application → Local Storage**, delete the `suryanexa_trader_session` cookie, and delete `suryanexa_trader_media_db_v1` in **IndexedDB**.
+### Step A: Trader Submits a Consignment (`/login` -> `/trader/*`)
+1. Open `http://localhost:3000/login`, click **Fill demo**, and sign in to `/trader/dashboard`.
+2. Click **Start New Consignment** (`/trader/consignments/new`):
+   - **Step 1 (Products)**: Pick catalog items (or click **Load 5 Sample Items** / **Add Custom Item**), set quantities, and enter/paste serial numbers.
+   - **Step 2 (E-Way Bill)**: Upload a PDF/JPG/PNG (<= 10 MB), enter a 12-digit E-Way Bill number, valid future date/time, states, and invoice value.
+   - **Step 3 (Driver)**: Fill driver name, 10-digit `+91` phone, DL number, future expiry, and optional photo.
+   - **Step 4 (Vehicle)**: Enter registration plate (e.g. `UP70AB1234`), vehicle type, and attach a required vehicle plate photo.
+   - **Step 5 (Loading Video + Loaded List)**: Record a live 60–180s camera clip (or in `npm run dev`, use the dev QA sample video button), confirm actual loaded quantities (add remarks for any variance), tick the declaration, and **Submit Consignment**.
+3. Note the generated Consignment ID (e.g. `NX-C-100006`). Status is now **Loaded · Pending Verification**.
+4. Log out from the bottom of **Profile & Settings** (`/trader/profile`).
+
+### Step B: POC / Admin Reviews & Approves Dispatch (`/management/login` -> `/management/verification`)
+1. Sign in at `http://localhost:3000/management/login` with your Surya Sangam ID as **POC Verifier** (`SS-POC-001`) or **Admin** (`SS-ADM-001`).
+2. Open **Verification Queue** (`/management/verification`): items appear oldest-first with amber (`>4h`) / rose (`>8h`) SLA badges.
+3. Open your submitted consignment (`/management/verification/[id]`):
+   - Inspect the left-pane loading video player (`Timestamp`, GPS badge, mime/duration metadata), zoomable vehicle plate photo, E-Way Bill preview/download, and driver licence.
+   - Tick all 7 verification checklist items on the right pane.
+   - Choose:
+     - **Request Resubmission** (select fields + reason) — logs out/switches to Trader -> Trader sees `"Edit and resubmit"` on `/trader/consignments/[id]` to reopen the wizard with data intact.
+     - **Approve Dispatch** — confirms modal, transitions status to **Dispatch Approved**, writes an audit log entry, notifies the trader, and automatically generates a planned **Trip** with 120km checkpoints and site geofence.
+
+### Step C: Field Simulator Drives the Truck & Triggers Alerts (`/management/dev/simulator` — Dev & Admin Only)
+1. Open **Field Simulator** (`/management/dev/simulator`, visible in sidebar when `NODE_ENV !== 'production'` and logged in as Admin).
+2. Under **1. Fleet Telemetry & Route Driver**:
+   - Select the active Trip and set speed (`x1`, `x10`, `x60`) or click **Auto-Drive** to stream live GPS coordinates.
+   - Click **Inject Long Halt**, **Inject Route Deviation**, **Inject GPS Loss**, or **Reached Checkpoint** to watch live markers and `HIGH`/`CRITICAL` alerts fire in real time on **Live Tracking** (`/management/tracking`).
+   - Open `/management/tracking` (or open two tabs side by side to observe cross-tab `storage` sync), click a trip card in the sidebar to focus the Leaflet map, inspect checkpoint timelines, acknowledge/resolve alerts, or replay completed route playback.
+
+### Step D: Arrival, Unloading Receipt & Discrepancy Reconciliation (`/management/consignments/[id]` & `/management/discrepancies`)
+1. On **Field Simulator** (`/management/dev/simulator`), use **Simulate Arrival** (`Inside Geofence` + OTP verified) to mark the consignment `ARRIVED`.
+2. Submit unloading quantities via **Field Simulator** OR directly on `/management/consignments/[id]` using **Submit Unloading Receipt**:
+   - **Matched Path**: Set `Received = Loaded`, `Damaged = 0` -> Consignment automatically advances to **Delivery Verified** and unlocks its **Payment Milestone** (`ELIGIBLE`).
+   - **Mismatch Path**: Report shortage or damaged units -> Consignment moves to **Discrepancy Raised**, auto-creating a Discrepancy ticket (`SHORTAGE` / `DAMAGE`) while holding payment escrow (`LOCKED`).
+3. Open `/management/discrepancies/[id]` to review items sent vs received, attach evidence photos, post messages across **Surya Sangam / Vendor / Installer**, request vendor explanation, or **Resolve** (`Accept & Adjust` / `Order Replacement` / `Close with Notes`) -> releases payment milestone to `ELIGIBLE`.
+
+### Step E: Installation Stages, QC & Handover PDF (`/management/installations` & `/management/qc`)
+1. Open **Installations** (`/management/installations`) to inspect the district-wise site map, stage filter, and progress table across UPNEDA projects.
+2. Click into any site (`/management/installations/[siteId]`):
+   - Submit a daily work report via **Field Simulator** (under **3. Installation Stage Report**), or review seeded stage submissions.
+   - Stages unlock strictly in order: `Site Marking` -> `Excavation` -> `Foundation Concrete` -> `Pole Erection` -> `Solar/Battery/LED Wiring` -> `Testing (Dusk + Dawn)`. Approving a stage unlocks the next.
+3. Open **QC & Handover** (`/management/qc`):
+   - Inspect **Site QC** checklists (foundation integrity, pole plumb alignment, autonomous dusk-to-dawn luminaire test) and save approval.
+   - Switch to **Warranty & Serials Register** to track product warranty months & expiry dates mapped from delivered consignments.
+   - Click **Complete Handover** + **Download Site Handover PDF** (or **Project Summary PDF**) to export formatted PDF packs (`jspdf`) and advance the site to **Handover Complete**.
+
+### Step F: Partners, Reports, Audit & Payment Release (Admin)
+1. **Partners** (`/management/partners`): View Vendor Scorecards (On-time %, Resubmit %, Mismatch %, Avg Verification hrs, Recharts 4-month trend) alongside Installers, Warehouses, and Transport Rate lanes.
+2. **Payments** (`/management/payments`, Admin only): View Locked/Eligible/Released escrow totals, click **Release Payment** on an `ELIGIBLE` consignment, enter bank UTR (e.g. `SBINR2202612120091`), and mark **Released**.
+3. **Reports & Audit** (`/management/reports`, `/management/audit`): Filter and download CSV/PDF registers (`CONSIGNMENT_REGISTER`, `DELAYED_SHIPMENTS`, `DISCREPANCY_SUMMARY`, `VENDOR_SCORECARDS`, `INSTALLATION_PROGRESS`, `AUDIT_LOG`).
+4. **Settings** (`/management/settings`, Admin only): Tune SLA alert thresholds, provision staff roles, create projects or bulk-import sites via CSV paste, or run **Reset Management Demo Data** (preserves all Trader data).
