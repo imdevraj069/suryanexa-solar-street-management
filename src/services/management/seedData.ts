@@ -40,6 +40,7 @@ export const DEFAULT_SLA_CONFIG: SlaConfig = {
   gpsLostMinutes: 15,
   checkpointIntervalKm: 120,
   defaultGeofenceMeters: 200,
+  ewayExpiringWarningHours: 24,
 };
 
 function hrsAgo(hours: number): string {

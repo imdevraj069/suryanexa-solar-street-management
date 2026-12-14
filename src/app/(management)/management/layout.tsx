@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { StaffUser } from "@/types";
 import { staffAuthService } from "@/services/management/staffAuthService";
+import { settingsService } from "@/services/management/settingsService";
 import { verificationService } from "@/services/management/verificationService";
 import { discrepancyService } from "@/services/management/discrepancyService";
 import { StaffProvider } from "@/features/management/context/StaffContext";
@@ -22,7 +23,6 @@ export default function ManagementLayout({
   const [staff, setStaff] = useState<StaffUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
 
   const [verificationCount, setVerificationCount] = useState(0);
   const [openDiscrepancyCount, setOpenDiscrepancyCount] = useState(0);
@@ -79,19 +79,62 @@ export default function ManagementLayout({
     };
   }, [router, refreshBadgeCounts]);
 
-  const handleLogout = async () => {
-    setLoggingOut(true);
-    try {
-      await staffAuthService.logout();
-      toast.success("Signed out from Management Console");
-      router.replace("/management/login");
-      router.refresh();
-    } catch {
-      toast.error("Failed to sign out");
-    } finally {
-      setLoggingOut(false);
-    }
-  };
+  // Apply Display Preferences (density + reduced motion) & Idle Timeout Policy
+  useEffect(() => {
+    if (!staff) return;
+    let idleTimer: number | null = null;
+    let timeoutMs = 60 * 60 * 1000;
+
+    const applyDisplayPrefs = async () => {
+      try {
+        const prefs = await settingsService.getPrefs();
+        document.documentElement.dataset.density = prefs.display.tableDensity;
+        document.documentElement.dataset.reducedMotion =
+          prefs.display.reducedMotion;
+      } catch {
+        // ignore
+      }
+    };
+
+    const resetIdleTimer = () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      idleTimer = window.setTimeout(() => {
+        void (async () => {
+          await staffAuthService.logout();
+          toast.warning("Signed out due to session inactivity timeout.");
+          router.replace("/management/login");
+        })();
+      }, timeoutMs);
+    };
+
+    const loadSecurityPolicy = async () => {
+      try {
+        const policy = await settingsService.getSecurityPolicy();
+        timeoutMs = Math.max(5, policy.sessionTimeoutMinutes) * 60 * 1000;
+        resetIdleTimer();
+      } catch {
+        resetIdleTimer();
+      }
+    };
+
+    void applyDisplayPrefs();
+    void loadSecurityPolicy();
+
+    const onPrefsUpdated = () => void applyDisplayPrefs();
+    const onSecUpdated = () => void loadSecurityPolicy();
+    window.addEventListener("suryanexa:prefs-updated", onPrefsUpdated);
+    window.addEventListener("suryanexa:security-updated", onSecUpdated);
+    window.addEventListener("pointerdown", resetIdleTimer, { passive: true });
+    window.addEventListener("keydown", resetIdleTimer, { passive: true });
+
+    return () => {
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+      window.removeEventListener("suryanexa:prefs-updated", onPrefsUpdated);
+      window.removeEventListener("suryanexa:security-updated", onSecUpdated);
+      window.removeEventListener("pointerdown", resetIdleTimer);
+      window.removeEventListener("keydown", resetIdleTimer);
+    };
+  }, [staff, router]);
 
   if (checkingAuth || !staff) {
     return (
@@ -119,8 +162,6 @@ export default function ManagementLayout({
           role={staff.role}
           verificationCount={verificationCount}
           openDiscrepanciesCount={openDiscrepancyCount}
-          onLogout={handleLogout}
-          loggingOut={loggingOut}
         />
 
         <ManagementMobileDrawer
@@ -129,8 +170,6 @@ export default function ManagementLayout({
           staff={staff}
           verificationCount={verificationCount}
           openDiscrepanciesCount={openDiscrepancyCount}
-          onLogout={handleLogout}
-          loggingOut={loggingOut}
         />
 
         <ManagementHeader
@@ -138,7 +177,7 @@ export default function ManagementLayout({
           onOpenMobileDrawer={() => setDrawerOpen(true)}
         />
 
-        <main className="mx-auto w-full max-w-7xl px-3.5 pt-5 pb-12 sm:px-6 lg:pl-[5.25rem]">
+        <main className="mx-auto w-full max-w-7xl px-2 pt-4 pb-12 sm:px-5 lg:pl-[5.5rem] lg:pr-5">
           {children}
         </main>
       </div>

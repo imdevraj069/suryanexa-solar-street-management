@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Clock,
   MapPin,
-  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { InstallationStageKey, Project, Site } from "@/types";
@@ -17,6 +16,7 @@ import { useNow } from "@/hooks/useNow";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { installationService } from "@/services/management/installationService";
 import { DynamicFleetMap } from "@/features/management/components/DynamicFleetMap";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { SearchSortBar } from "@/components/ui/SearchSortBar";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -101,11 +101,8 @@ function InstallationsContent() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            <Wrench className="h-3.5 w-3.5" />
-            Field Commissioning · {filteredSites.length} Sites
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "Installations" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             Site Installations &amp; Stage Approvals
           </h1>
         </div>
@@ -141,19 +138,20 @@ function InstallationsContent() {
         />
       </section>
 
-      {/* Filter Bar */}
-      <div className="rounded-3xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3.5">
-        <SearchSortBar
-          searchQuery={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Search site code, cluster, district, or installer..."
-        />
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* Filter Bar (direct on canvas, matching Verification Queue) */}
+      <SearchSortBar
+        searchQuery={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search site code, cluster, district, or installer..."
+      >
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <Select
-            label="Project"
+            aria-label="Project"
             value={projectFilter}
             onChange={setProjectFilter}
+            containerClassName="w-full sm:w-44"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[15rem]"
             options={[
               { value: "ALL", label: "All Projects" },
               ...projects.map((p) => ({
@@ -163,16 +161,22 @@ function InstallationsContent() {
             ]}
           />
           <Select
-            label="District"
+            aria-label="District"
             searchable
             value={districtFilter}
             onChange={setDistrictFilter}
+            containerClassName="w-full sm:w-40"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[12rem]"
             options={districts}
           />
           <Select
-            label="Current Stage"
+            aria-label="Current Stage"
             value={stageFilter}
             onChange={(v) => setStageFilter(v as typeof stageFilter)}
+            containerClassName="w-full sm:w-44"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[14rem]"
             options={[
               { value: "ALL", label: "All Stages" },
               ...INSTALLATION_STAGES.map((st) => ({
@@ -182,7 +186,7 @@ function InstallationsContent() {
             ]}
           />
         </div>
-      </div>
+      </SearchSortBar>
 
       {/* Desktop Table / Mobile Cards */}
       {filteredSites.length === 0 ? (

@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Download,
   MapPin,
   Package,
@@ -25,6 +24,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useNow } from "@/hooks/useNow";
 import { consignmentAdminService } from "@/services/management/consignmentAdminService";
 import { partnerService } from "@/services/management/partnerService";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { SearchSortBar, type SortOption } from "@/components/ui/SearchSortBar";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
 import { Select } from "@/components/ui/Select";
@@ -196,11 +196,8 @@ export default function ManagementConsignmentsPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            <ClipboardList className="h-3.5 w-3.5" />
-            Consignment Registry · {total} Records
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "Consignments" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             All Consignments
           </h1>
         </div>
@@ -217,8 +214,8 @@ export default function ManagementConsignmentsPage() {
         </Button>
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="rounded-3xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3.5">
+      {/* Filters Toolbar (direct on canvas, matching Verification Queue) */}
+      <div className="space-y-3">
         <SearchSortBar
           searchQuery={search}
           onSearchChange={(val) => {
@@ -233,85 +230,66 @@ export default function ManagementConsignmentsPage() {
             setSortBy(id as typeof sortBy);
           }}
           sortLayoutId="mgmtConsSortPill"
-        />
+        >
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <Select
+              searchable
+              value={vendorFilter}
+              onChange={(v) => {
+                setPage(1);
+                setVendorFilter(v);
+              }}
+              containerClassName="w-full sm:w-44"
+              triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+              menuClassName="min-w-[14rem]"
+              options={[
+                { value: "ALL", label: "All Vendors" },
+                ...vendors.map((v) => ({
+                  value: v.businessName,
+                  label: v.businessName,
+                })),
+              ]}
+            />
+          </div>
+        </SearchSortBar>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Select
-            label="Vendor / Trader"
-            searchable
-            value={vendorFilter}
-            onChange={(v) => {
-              setPage(1);
-              setVendorFilter(v);
-            }}
-            options={[
-              { value: "ALL", label: "All Vendors" },
-              ...vendors.map((v) => ({
-                value: v.businessName,
-                label: v.businessName,
-              })),
-            ]}
-          />
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="mgmt-from-date"
-              className="block font-sans text-xs sm:text-[13px] font-semibold text-zinc-800"
-            >
-              From Date
-            </label>
+        {/* Row 2: Date pills + Stage(s) pill strip */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3.5 shadow-2xs">
+            <span className="font-sans text-[11px] font-semibold text-zinc-500">
+              From
+            </span>
             <input
               id="mgmt-from-date"
+              aria-label="From Date"
               type="date"
               value={fromDate}
               onChange={(e) => {
                 setPage(1);
                 setFromDate(e.target.value);
               }}
-              className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 font-sans text-xs sm:text-sm text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="bg-transparent font-sans text-xs text-zinc-900 focus:outline-none"
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="mgmt-to-date"
-              className="block font-sans text-xs sm:text-[13px] font-semibold text-zinc-800"
-            >
-              To Date
-            </label>
+          <div className="inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3.5 shadow-2xs">
+            <span className="font-sans text-[11px] font-semibold text-zinc-500">
+              To
+            </span>
             <input
               id="mgmt-to-date"
+              aria-label="To Date"
               type="date"
               value={toDate}
               onChange={(e) => {
                 setPage(1);
                 setToDate(e.target.value);
               }}
-              className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50/50 px-3 font-sans text-xs sm:text-sm text-zinc-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+              className="bg-transparent font-sans text-xs text-zinc-900 focus:outline-none"
             />
           </div>
-        </div>
 
-        {/* Multi-status filter chips */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="font-sans text-xs font-semibold text-zinc-700">
-              Filter by Stage(s)
-            </span>
-            {selectedStatuses.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setPage(1);
-                  setSelectedStatuses([]);
-                }}
-                className="font-sans text-[11px] font-semibold text-emerald-700 hover:underline cursor-pointer"
-              >
-                Clear ({selectedStatuses.length})
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white p-1 shadow-2xs">
             {STATUS_OPTIONS.map((st) => {
               const active = selectedStatuses.includes(st);
               return (
@@ -320,16 +298,28 @@ export default function ManagementConsignmentsPage() {
                   type="button"
                   onClick={() => toggleStatusFilter(st)}
                   className={cn(
-                    "rounded-full border px-3 py-1 font-sans text-xs font-semibold transition-colors cursor-pointer",
+                    "rounded-full px-3 py-1 font-sans text-xs font-medium transition-colors cursor-pointer select-none",
                     active
-                      ? "border-[#16232e] bg-[#16232e] text-white"
-                      : "border-zinc-200 bg-[#FAF8F3] text-zinc-700 hover:bg-zinc-100"
+                      ? "bg-[#16232e] text-white font-semibold shadow-xs"
+                      : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
                   )}
                 >
                   {CONSIGNMENT_STATUS_META[st].shortLabel}
                 </button>
               );
             })}
+            {selectedStatuses.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPage(1);
+                  setSelectedStatuses([]);
+                }}
+                className="rounded-full px-2.5 py-1 font-sans text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+              >
+                Clear ({selectedStatuses.length})
+              </button>
+            )}
           </div>
         </div>
       </div>

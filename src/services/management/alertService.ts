@@ -254,10 +254,12 @@ export const alertService = {
         c.ewayBill?.validityDate
       ) {
         const ewb = getEwayValidityStatus(c.ewayBill.validityDate);
-        if (
-          (ewb.isExpiringSoon || ewb.isExpired) &&
-          !hasOpenOrAck("EWAY_EXPIRING", c.id)
-        ) {
+        const ewbWindowHours = sla.ewayExpiringWarningHours ?? 24;
+        const withinWarningWindow =
+          ewb.isExpired ||
+          (typeof ewb.hoursRemaining === "number" &&
+            ewb.hoursRemaining <= ewbWindowHours);
+        if (withinWarningWindow && !hasOpenOrAck("EWAY_EXPIRING", c.id)) {
           added.push({
             id: `alrt-${Date.now().toString(36)}-${Math.random()
               .toString(36)
@@ -265,7 +267,9 @@ export const alertService = {
             type: "EWAY_EXPIRING",
             severity: ewb.isExpired ? "CRITICAL" : "HIGH",
             status: "OPEN",
-            title: ewb.isExpired ? "E-Way Bill Expired" : "E-Way Expiring <24h",
+            title: ewb.isExpired
+              ? "E-Way Bill Expired"
+              : `E-Way Expiring <${ewbWindowHours}h`,
             message: `${c.id} EWB #${c.ewayBill.ewayBillNumber || "N/A"} requires immediate clearance.`,
             entityType: "CONSIGNMENT",
             entityId: c.id,

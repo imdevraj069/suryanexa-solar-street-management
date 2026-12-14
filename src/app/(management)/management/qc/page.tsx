@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
-  BadgeCheck,
   BellRing,
   Check,
   Download,
@@ -16,6 +16,7 @@ import type {
   Site,
   WarrantyRecord,
 } from "@/types";
+import { EASE_OUT } from "@/lib/constants";
 import { can } from "@/lib/permissions";
 import { downloadCsvFile } from "@/lib/formatters";
 import { installationService } from "@/services/management/installationService";
@@ -26,6 +27,7 @@ import {
 } from "@/features/management/utils/pdfExport";
 import { useStaff } from "@/features/management/context/StaffContext";
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { SearchSortBar } from "@/components/ui/SearchSortBar";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -232,11 +234,8 @@ export default function QcHandoverPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            <BadgeCheck className="h-3.5 w-3.5" />
-            Commissioning Sign-off &amp; Asset Traceability
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "QC & Handover" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             QC, Handover &amp; Warranty Register
           </h1>
         </div>
@@ -449,20 +448,19 @@ export default function QcHandoverPage() {
       ) : (
         /* Serial & Warranty Register */
         <section className="space-y-4">
-          <div className="rounded-3xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3.5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <SearchSortBar
-                searchQuery={warrantySearch}
-                onSearchChange={setWarrantySearch}
-                searchPlaceholder="Search serial, consignment ID, equipment, or site..."
-                className="flex-1"
-              />
+          <div className="space-y-3">
+            <SearchSortBar
+              searchQuery={warrantySearch}
+              onSearchChange={setWarrantySearch}
+              searchPlaceholder="Search serial, consignment ID, equipment, or site..."
+            >
               <div className="flex flex-wrap items-center gap-2">
                 {canQc && (
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
+                    className="h-10 rounded-full bg-white shadow-2xs px-4"
                     onClick={() => {
                       const pendingCount = warranties.filter(
                         (w) => w.documentStatus !== "VERIFIED"
@@ -480,6 +478,7 @@ export default function QcHandoverPage() {
                   type="button"
                   size="sm"
                   variant="outline"
+                  className="h-10 rounded-full bg-white shadow-2xs px-4"
                   onClick={() => {
                     downloadCsvFile(
                       "suryanexa-warranty-register.csv",
@@ -513,25 +512,37 @@ export default function QcHandoverPage() {
                   CSV
                 </Button>
               </div>
-            </div>
+            </SearchSortBar>
 
-            <div className="flex flex-wrap gap-1.5">
+            <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white p-1 shadow-2xs sm:rounded-full">
               {(["ALL", "VERIFIED", "PENDING_SERIAL", "PENDING_DOC"] as const).map(
-                (st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => setDocStatusFilter(st)}
-                    className={cn(
-                      "rounded-full border px-3 py-1 font-sans text-xs font-semibold cursor-pointer",
-                      docStatusFilter === st
-                        ? "border-[#16232e] bg-[#16232e] text-white"
-                        : "border-zinc-200 bg-[#FAF8F3] text-zinc-700"
-                    )}
-                  >
-                    {st.replace(/_/g, " ")}
-                  </button>
-                )
+                (st) => {
+                  const isActive = docStatusFilter === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setDocStatusFilter(st)}
+                      className={cn(
+                        "relative rounded-full px-3.5 py-1.5 font-sans text-xs font-medium transition-colors cursor-pointer select-none",
+                        isActive
+                          ? "text-white font-semibold"
+                          : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
+                      )}
+                    >
+                      {isActive && (
+                        <motion.div
+                          layoutId="qcDocStatusPill"
+                          transition={{ duration: 0.22, ease: EASE_OUT }}
+                          className="pointer-events-none absolute inset-0 z-0 rounded-full bg-[#16232e] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">
+                        {st.replace(/_/g, " ")}
+                      </span>
+                    </button>
+                  );
+                }
               )}
             </div>
           </div>

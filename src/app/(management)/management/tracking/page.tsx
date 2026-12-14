@@ -9,11 +9,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
-  MapPinned,
-  Pause,
   Phone,
-  Play,
-  RotateCcw,
   Truck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -29,6 +25,7 @@ import { trackingService } from "@/services/management/trackingService";
 import { alertService } from "@/services/management/alertService";
 import { useStaff } from "@/features/management/context/StaffContext";
 import { DynamicFleetMap } from "@/features/management/components/DynamicFleetMap";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -52,10 +49,7 @@ function LiveTrackingContent() {
     undefined
   );
   const [loading, setLoading] = useState(true);
-
-  // Route playback state
-  const [playbackCount, setPlaybackCount] = useState<number | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [refreshingMap, setRefreshingMap] = useState(false);
 
   // Alert actions
   const [alertNotes, setAlertNotes] = useState<Record<string, string>>({});
@@ -123,31 +117,22 @@ function LiveTrackingContent() {
 
   const selectedTrip = trips.find((t) => t.id === selectedTripId) || null;
 
-  // Playback interval driver
-  useEffect(() => {
-    if (!isPlaying || !selectedTrip) return;
-    const totalPts = selectedTrip.trail.length;
-    if (totalPts <= 1) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setPlaybackCount((prev) => {
-        const cur = prev ?? 1;
-        if (cur >= totalPts) {
-          setIsPlaying(false);
-          return totalPts;
-        }
-        return cur + 1;
-      });
-    }, 900);
-    return () => window.clearInterval(timer);
-  }, [isPlaying, selectedTrip]);
-
   const handleSelectTrip = (trip: Trip) => {
     setSelectedTripId(trip.id);
     setFocusCenter([trip.currentLat, trip.currentLng]);
-    setIsPlaying(false);
-    setPlaybackCount(null);
+  };
+
+  const handleRefreshMap = async () => {
+    setRefreshingMap(true);
+    try {
+      await alertService.evaluateTelemetryRules();
+      await loadData();
+      toast.success("Map telemetry refreshed");
+    } catch {
+      toast.error("Failed to refresh telemetry");
+    } finally {
+      setRefreshingMap(false);
+    }
   };
 
   const handleAlertAction = async (
@@ -188,23 +173,10 @@ function LiveTrackingContent() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            <MapPinned className="h-3.5 w-3.5" />
-            Live Telemetry · OpenStreetMap &amp; Geofencing
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "Live Tracking" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             Live Fleet Tracking &amp; Alerts
           </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {process.env.NODE_ENV !== "production" &&
-            can(staff.role, "dev:simulator") && (
-              <Link href="/management/dev/simulator">
-                <Button type="button" size="sm" variant="secondary">
-                  Open Field Simulator
-                </Button>
-              </Link>
-            )}
         </div>
       </div>
 
@@ -218,12 +190,9 @@ function LiveTrackingContent() {
             <h2 className="font-display text-sm font-bold text-zinc-950">
               Tracked Trips ({trips.length})
             </h2>
-            <span className="font-sans text-[11px] text-zinc-500">
-              Click trip to focus
-            </span>
           </div>
 
-          <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+          <div className="surya-scrollbar space-y-2.5 max-h-[460px] overflow-y-auto pr-1.5">
             {trips.map((trip) => {
               const active = trip.id === selectedTripId;
               const nextCp = trip.checkpoints.find(
@@ -296,80 +265,20 @@ function LiveTrackingContent() {
           </div>
         </div>
 
-        {/* Leaflet Map + Playback Controls */}
-        <div className="lg:col-span-8 space-y-3.5">
+        {/* Leaflet Map */}
+        <div className="lg:col-span-8">
           <DynamicFleetMap
             trips={trips}
             selectedTripId={selectedTripId}
             focusCenter={focusCenter}
-            playbackTrailCount={playbackCount}
             onSelectTrip={(id) => {
               const found = trips.find((t) => t.id === id);
               if (found) handleSelectTrip(found);
             }}
-            heightClassName="h-[340px] sm:h-[420px]"
+            onRefresh={() => void handleRefreshMap()}
+            refreshing={refreshingMap}
+            heightClassName="h-[340px] sm:h-[460px] lg:h-[492px]"
           />
-
-          {/* Trail Playback Strip */}
-          {selectedTrip && selectedTrip.trail.length > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#ece8dc] bg-white px-4 py-3 shadow-xs">
-              <div className="flex items-center gap-2.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => {
-                    if (!isPlaying && (playbackCount ?? 0) >= selectedTrip.trail.length) {
-                      setPlaybackCount(1);
-                    } else if (playbackCount === null) {
-                      setPlaybackCount(1);
-                    }
-                    setIsPlaying((p) => !p);
-                  }}
-                  leftIcon={
-                    isPlaying ? (
-                      <Pause className="h-3.5 w-3.5" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5" />
-                    )
-                  }
-                >
-                  {isPlaying ? "Pause Playback" : "Route Playback"}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setIsPlaying(false);
-                    setPlaybackCount(null);
-                  }}
-                  leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                >
-                  Live Position
-                </Button>
-              </div>
-
-              <div className="flex flex-1 items-center gap-3 min-w-[200px]">
-                <input
-                  type="range"
-                  min={1}
-                  max={selectedTrip.trail.length}
-                  value={playbackCount ?? selectedTrip.trail.length}
-                  onChange={(e) => {
-                    setIsPlaying(false);
-                    setPlaybackCount(Number(e.target.value));
-                  }}
-                  aria-label="Route playback frame"
-                  className="w-full accent-emerald-700"
-                />
-                <span className="font-mono text-xs text-zinc-600 whitespace-nowrap">
-                  {playbackCount ?? selectedTrip.trail.length}/
-                  {selectedTrip.trail.length} pts
-                </span>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
@@ -392,7 +301,7 @@ function LiveTrackingContent() {
                   href={`/management/consignments/${selectedTrip.consignmentId}`}
                 >
                   <Button type="button" size="sm" variant="outline">
-                    Open Consignment
+                    View Consignment
                   </Button>
                 </Link>
               </div>
@@ -466,7 +375,7 @@ function LiveTrackingContent() {
                 <h3 className="font-display text-xs font-bold uppercase tracking-wider text-zinc-500">
                   Recent GPS Ping History ({selectedTrip.trail.length})
                 </h3>
-                <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                <div className="surya-scrollbar max-h-36 overflow-y-auto space-y-1 pr-1.5">
                   {[...selectedTrip.trail].reverse().map((pt, i) => (
                     <div
                       key={`${pt.timestamp}-${i}`}
@@ -498,21 +407,9 @@ function LiveTrackingContent() {
             <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950">
               Telemetry &amp; Corridor Alerts ({alerts.length})
             </h2>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={async () => {
-                await alertService.evaluateTelemetryRules();
-                setAlerts(await alertService.list());
-                toast.info("Alert rules evaluated against SLA thresholds");
-              }}
-            >
-              Run SLA Check
-            </Button>
           </div>
 
-          <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+          <div className="surya-scrollbar space-y-2.5 max-h-[460px] overflow-y-auto pr-1.5">
             {alerts.map((alrt) => (
               <div
                 key={alrt.id}

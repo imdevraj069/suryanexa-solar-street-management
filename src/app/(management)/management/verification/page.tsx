@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,6 +13,7 @@ import {
   Truck,
 } from "lucide-react";
 import type { Consignment, Project, SlaConfig, VendorPartner } from "@/types";
+import { EASE_OUT } from "@/lib/constants";
 import {
   formatElapsedAge,
   formatINR,
@@ -25,6 +27,7 @@ import { verificationService } from "@/services/management/verificationService";
 import { installationService } from "@/services/management/installationService";
 import { partnerService } from "@/services/management/partnerService";
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { SearchSortBar } from "@/components/ui/SearchSortBar";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -33,6 +36,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 
 type AgeFilter = "ALL" | "FRESH" | "AMBER" | "ROSE";
+type QueueSort = "OLDEST" | "NEWEST" | "VALUE_DESC";
 
 export default function VerificationQueuePage() {
   const nowMs = useNow(15000);
@@ -48,6 +52,7 @@ export default function VerificationQueuePage() {
   const [vendorFilter, setVendorFilter] = useState("ALL");
   const [projectFilter, setProjectFilter] = useState("ALL");
   const [ageFilter, setAgeFilter] = useState<AgeFilter>("ALL");
+  const [sortBy, setSortBy] = useState<QueueSort>("OLDEST");
 
   const loadQueue = useCallback(async () => {
     setError(null);
@@ -56,7 +61,7 @@ export default function VerificationQueuePage() {
         verificationService.getPendingQueue({
           vendor: vendorFilter,
           projectId: projectFilter,
-          ageBucket: ageFilter,
+          ageBucket: "ALL",
         }),
         installationService.listProjects(),
         partnerService.listVendors(),
@@ -72,7 +77,7 @@ export default function VerificationQueuePage() {
     } finally {
       setLoading(false);
     }
-  }, [vendorFilter, projectFilter, ageFilter]);
+  }, [vendorFilter, projectFilter]);
 
   useEffect(() => {
     const t = window.setTimeout(() => {
@@ -80,26 +85,73 @@ export default function VerificationQueuePage() {
     }, 0);
     const onSync = () => void loadQueue();
     window.addEventListener("suryanexa:consignments-updated", onSync);
+    window.addEventListener("suryanexa:sla-updated", onSync);
     window.addEventListener("storage", onSync);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("suryanexa:consignments-updated", onSync);
+      window.removeEventListener("suryanexa:sla-updated", onSync);
       window.removeEventListener("storage", onSync);
     };
   }, [loadQueue]);
 
+  const ageCounts = useMemo(() => {
+    const counts: Record<AgeFilter, number> = {
+      ALL: queue.length,
+      FRESH: 0,
+      AMBER: 0,
+      ROSE: 0,
+    };
+    const refNow = nowMs || 0;
+    queue.forEach((c) => {
+      if (!refNow) {
+        counts.FRESH += 1;
+        return;
+      }
+      const hrs = getElapsedHours(c.submittedAt || c.updatedAt, refNow);
+      if (hrs >= sla.verificationRoseHours) counts.ROSE += 1;
+      else if (hrs >= sla.verificationAmberHours) counts.AMBER += 1;
+      else counts.FRESH += 1;
+    });
+    return counts;
+  }, [queue, nowMs, sla]);
+
   const filteredQueue = useMemo(() => {
     const q = debouncedSearch.trim().toLowerCase();
-    if (!q) return queue;
-    return queue.filter(
-      (c) =>
+    const refNow = nowMs || 0;
+
+    const list = queue.filter((c) => {
+      if (ageFilter !== "ALL" && refNow) {
+        const hrs = getElapsedHours(c.submittedAt || c.updatedAt, refNow);
+        if (ageFilter === "FRESH" && hrs >= sla.verificationAmberHours) return false;
+        if (
+          ageFilter === "AMBER" &&
+          (hrs < sla.verificationAmberHours || hrs >= sla.verificationRoseHours)
+        ) {
+          return false;
+        }
+        if (ageFilter === "ROSE" && hrs < sla.verificationRoseHours) return false;
+      }
+
+      if (!q) return true;
+      return (
         c.id.toLowerCase().includes(q) ||
         (c.poNumber || "").toLowerCase().includes(q) ||
         (c.traderBusinessName || "").toLowerCase().includes(q) ||
         (c.vehicle?.registrationNumber || "").toLowerCase().includes(q) ||
         (c.siteName || "").toLowerCase().includes(q)
-    );
-  }, [queue, debouncedSearch]);
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "VALUE_DESC") {
+        return (b.ewayBill?.invoiceValue || 0) - (a.ewayBill?.invoiceValue || 0);
+      }
+      const timeA = new Date(a.submittedAt || a.updatedAt).getTime();
+      const timeB = new Date(b.submittedAt || b.updatedAt).getTime();
+      return sortBy === "NEWEST" ? timeB - timeA : timeA - timeB;
+    });
+  }, [queue, debouncedSearch, ageFilter, nowMs, sla, sortBy]);
 
   const vendorOptions = useMemo(() => {
     const unique = new Set<string>(vendors.map((v) => v.businessName));
@@ -125,11 +177,8 @@ export default function VerificationQueuePage() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            FIFO Review Queue · Oldest First
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "Verification Queue" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             Dispatch Verification Queue
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
@@ -142,60 +191,96 @@ export default function VerificationQueuePage() {
 
       <ViewerReadOnlyBanner contextLabel="Approvals, resubmission requests, and rejections" />
 
-      {/* Search & Filters */}
-      <div className="rounded-3xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3.5">
+      {/* Search, Dropdown Filters & Segmented Sort (direct on canvas, matching toolbar reference) */}
+      <div className="space-y-3">
         <SearchSortBar
           searchQuery={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search ID, PO, vendor, plate, or site..."
-        />
+          sortOptions={[
+            { id: "OLDEST", label: "Oldest First" },
+            { id: "NEWEST", label: "Newest First" },
+            { id: "VALUE_DESC", label: "Value: High to Low" },
+          ]}
+          sortBy={sortBy}
+          onSortChange={(id) => setSortBy(id as QueueSort)}
+          sortLayoutId="verificationSortPill"
+        >
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <Select
+              value={vendorFilter}
+              onChange={setVendorFilter}
+              searchable
+              options={vendorOptions}
+              containerClassName="w-full sm:w-44"
+              triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+              menuClassName="min-w-[14rem]"
+            />
+            <Select
+              value={projectFilter}
+              onChange={setProjectFilter}
+              options={projectOptions}
+              containerClassName="w-full sm:w-44"
+              triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+              menuClassName="min-w-[15rem]"
+            />
+          </div>
+        </SearchSortBar>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Select
-            label="Vendor / Trader"
-            value={vendorFilter}
-            onChange={setVendorFilter}
-            searchable
-            options={vendorOptions}
-          />
-          <Select
-            label="Project"
-            value={projectFilter}
-            onChange={setProjectFilter}
-            options={projectOptions}
-          />
-          <div className="space-y-1.5">
-            <span className="block font-sans text-xs sm:text-[13px] font-semibold text-zinc-800">
-              Queue Age SLA
-            </span>
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {(
-                [
-                  { id: "ALL", label: "All" },
-                  { id: "FRESH", label: `< ${sla.verificationAmberHours}h` },
-                  {
-                    id: "AMBER",
-                    label: `${sla.verificationAmberHours}–${sla.verificationRoseHours}h`,
-                  },
-                  { id: "ROSE", label: `> ${sla.verificationRoseHours}h` },
-                ] as const
-              ).map((bucket) => (
-                <button
-                  key={bucket.id}
-                  type="button"
-                  onClick={() => setAgeFilter(bucket.id)}
+        {/* Queue Age SLA Segmented Pill Strip */}
+        <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white p-1 shadow-2xs sm:rounded-full">
+          {(
+            [
+              { id: "ALL", label: "All", count: ageCounts.ALL },
+              {
+                id: "FRESH",
+                label: `< ${sla.verificationAmberHours}h`,
+                count: ageCounts.FRESH,
+              },
+              {
+                id: "AMBER",
+                label: `${sla.verificationAmberHours}–${sla.verificationRoseHours}h`,
+                count: ageCounts.AMBER,
+              },
+              {
+                id: "ROSE",
+                label: `> ${sla.verificationRoseHours}h`,
+                count: ageCounts.ROSE,
+              },
+            ] as const
+          ).map((bucket) => {
+            const isActive = ageFilter === bucket.id;
+            return (
+              <button
+                key={bucket.id}
+                type="button"
+                onClick={() => setAgeFilter(bucket.id)}
+                className={cn(
+                  "relative inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-medium transition-colors cursor-pointer select-none",
+                  isActive
+                    ? "text-white font-semibold"
+                    : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950"
+                )}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="verificationAgePill"
+                    transition={{ duration: 0.22, ease: EASE_OUT }}
+                    className="pointer-events-none absolute inset-0 z-0 rounded-full bg-[#16232e] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{bucket.label}</span>
+                <span
                   className={cn(
-                    "rounded-full border px-3 py-1.5 font-sans text-xs font-semibold transition-colors cursor-pointer",
-                    ageFilter === bucket.id
-                      ? "border-[#16232e] bg-[#16232e] text-white"
-                      : "border-zinc-200 bg-[#FAF8F3] text-zinc-700 hover:bg-zinc-100"
+                    "relative z-10 font-mono text-[11px]",
+                    isActive ? "text-zinc-300" : "text-zinc-400"
                   )}
                 >
-                  {bucket.label}
-                </button>
-              ))}
-            </div>
-          </div>
+                  {bucket.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

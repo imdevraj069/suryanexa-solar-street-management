@@ -24,6 +24,9 @@ interface SelectProps {
   searchable?: boolean;
   disabled?: boolean;
   containerClassName?: string;
+  triggerClassName?: string;
+  menuClassName?: string;
+  "aria-label"?: string;
 }
 
 export function Select({
@@ -38,6 +41,9 @@ export function Select({
   searchable = false,
   disabled = false,
   containerClassName,
+  triggerClassName,
+  menuClassName,
+  "aria-label": ariaLabel,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -103,6 +109,7 @@ export function Select({
         id={triggerId}
         type="button"
         disabled={disabled}
+        aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listboxId}
@@ -120,7 +127,8 @@ export function Select({
             : open
             ? "border-emerald-600 bg-white ring-2 ring-emerald-500/20"
             : "border-zinc-200 hover:border-zinc-300 focus:border-emerald-600 focus:ring-emerald-500/20",
-          disabled && "cursor-not-allowed bg-zinc-100 text-zinc-400"
+          disabled && "cursor-not-allowed bg-zinc-100 text-zinc-400",
+          triggerClassName
         )}
       >
         <span
@@ -145,23 +153,26 @@ export function Select({
           <motion.div
             id={listboxId}
             role="listbox"
-            initial={{ opacity: 0, y: 10, scale: 0.95 }}
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{
               opacity: 0,
-              y: 8,
-              scale: 0.95,
+              y: -4,
+              scale: 0.97,
               transition: {
-                duration: MOTION_DURATION.dropdownOut,
+                duration: MOTION_DURATION.dropdownOut * 0.85,
                 ease: EASE_OUT,
               },
             }}
             transition={{
-              duration: MOTION_DURATION.dropdownIn,
+              duration: MOTION_DURATION.dropdownIn * 0.85,
               ease: EASE_OUT,
             }}
             style={{ transformOrigin: "top center" }}
-            className="absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border border-[#e5e1d4] bg-[#faf8f3] p-1.5 shadow-xl"
+            className={cn(
+              "absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border border-[#e5e1d4] bg-[#faf8f3] p-1.5 shadow-xl will-change-transform",
+              menuClassName
+            )}
           >
             {searchable && (
               <div className="mb-1.5 flex items-center gap-2 rounded-xl border border-[#e5e1d4] bg-white px-2.5 py-1.5">

@@ -16,6 +16,7 @@ import { useNow } from "@/hooks/useNow";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { discrepancyService } from "@/services/management/discrepancyService";
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { SearchSortBar } from "@/components/ui/SearchSortBar";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -80,11 +81,8 @@ export default function DiscrepanciesPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold uppercase tracking-wider text-[#C5221F]">
-            <AlertOctagon className="h-3.5 w-3.5" />
-            Site Unloading Reconciliation Claims
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
+          <ManagementBreadcrumbs items={[{ label: "Discrepancies" }]} />
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             Discrepancies
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
@@ -96,18 +94,20 @@ export default function DiscrepanciesPage() {
 
       <ViewerReadOnlyBanner contextLabel="Resolution thread actions and claims settlement" />
 
-      <div className="rounded-3xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3.5">
-        <SearchSortBar
-          searchQuery={search}
-          onSearchChange={setSearch}
-          searchPlaceholder="Search Discrepancy ID, Consignment, Vendor, or Site..."
-        />
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* Search & Dropdown Filter Pills (direct on canvas) */}
+      <SearchSortBar
+        searchQuery={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search Discrepancy ID, Consignment, Vendor, or Site..."
+      >
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <Select
-            label="Claim Type"
+            aria-label="Claim Type"
             value={typeFilter}
             onChange={(v) => setTypeFilter(v as typeof typeFilter)}
+            containerClassName="w-full sm:w-40"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[11rem]"
             options={[
               { value: "ALL", label: "All Types" },
               { value: "SHORTAGE", label: "Shortage" },
@@ -116,9 +116,12 @@ export default function DiscrepanciesPage() {
             ]}
           />
           <Select
-            label="Severity"
+            aria-label="Severity"
             value={severityFilter}
             onChange={(v) => setSeverityFilter(v as typeof severityFilter)}
+            containerClassName="w-full sm:w-40"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[11rem]"
             options={[
               { value: "ALL", label: "All Severities" },
               { value: "CRITICAL", label: "Critical" },
@@ -127,9 +130,12 @@ export default function DiscrepanciesPage() {
             ]}
           />
           <Select
-            label="Status"
+            aria-label="Status"
             value={statusFilter}
             onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+            containerClassName="w-full sm:w-52"
+            triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+            menuClassName="min-w-[15rem]"
             options={[
               { value: "ALL", label: "All Statuses" },
               { value: "OPEN", label: "Open" },
@@ -141,7 +147,7 @@ export default function DiscrepanciesPage() {
             ]}
           />
         </div>
-      </div>
+      </SearchSortBar>
 
       {loading ? (
         <div className="space-y-3">

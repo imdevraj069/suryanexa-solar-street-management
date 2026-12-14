@@ -2,15 +2,18 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   AlertOctagon,
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Check,
   Clock,
   MapPin,
   MapPinned,
   Maximize2,
+  ScrollText,
   ShieldCheck,
   Truck,
   Wrench,
@@ -29,6 +32,7 @@ import {
 */
 import { toast } from "sonner";
 import { can } from "@/lib/permissions";
+import { EASE_OUT } from "@/lib/constants";
 import { formatElapsedAge } from "@/lib/formatters";
 import { useNow } from "@/hooks/useNow";
 import { alertService } from "@/services/management/alertService";
@@ -51,6 +55,10 @@ export default function ManagementDashboardPage() {
   );
   const [loading, setLoading] = useState(true);
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
+  const [mobileFeedTab, setMobileFeedTab] = useState<"ATTENTION" | "ALERTS">(
+    "ATTENTION"
+  );
+  const prefersReducedMotion = useReducedMotion();
 
   const canAckAlerts = can(staff.role, "tracking:manage_alerts");
 
@@ -98,20 +106,20 @@ export default function ManagementDashboardPage() {
 
   if (loading || !snapshot) {
     return (
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
           <Skeleton className="h-28 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
-          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="hidden h-28 rounded-2xl sm:block" />
+          <Skeleton className="hidden h-28 rounded-2xl sm:block" />
         </div>
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-5">
             <CardSkeleton />
           </div>
-          <div className="lg:col-span-5">
+          <div className="hidden lg:block lg:col-span-7">
             <CardSkeleton />
           </div>
         </div>
@@ -126,6 +134,7 @@ export default function ManagementDashboardPage() {
       sub: "Oldest-first queue",
       href: "/management/verification",
       icon: ShieldCheck,
+      mobileImportant: true,
       surface:
         snapshot.kpis.awaitingVerification > 0 ? "amberWash" : "whiteMint",
     },
@@ -135,6 +144,7 @@ export default function ManagementDashboardPage() {
       sub: "Active corridor trips",
       href: "/management/tracking",
       icon: Truck,
+      mobileImportant: true,
       surface: "whiteMint",
     },
     {
@@ -143,6 +153,7 @@ export default function ManagementDashboardPage() {
       sub: "Scheduled geofence ETA",
       href: "/management/tracking",
       icon: MapPin,
+      mobileImportant: false,
       surface: "mintWash",
     },
     {
@@ -151,6 +162,7 @@ export default function ManagementDashboardPage() {
       sub: "Milestones on hold",
       href: "/management/discrepancies",
       icon: AlertOctagon,
+      mobileImportant: true,
       surface:
         snapshot.kpis.openDiscrepancies > 0 ? "whiteRose" : "whiteNeutral",
     },
@@ -160,6 +172,7 @@ export default function ManagementDashboardPage() {
       sub: "Halted or ETA breached",
       href: "/management/tracking",
       icon: Clock,
+      mobileImportant: true,
       surface: snapshot.kpis.delayedPastTat > 0 ? "roseWash" : "whiteMint",
     },
     {
@@ -168,6 +181,7 @@ export default function ManagementDashboardPage() {
       sub: "Across UP districts",
       href: "/management/installations",
       icon: Wrench,
+      mobileImportant: false,
       surface: "whiteNeutral",
     },
   ] as const;
@@ -177,10 +191,183 @@ export default function ManagementDashboardPage() {
     snapshot.expiringEwayConsignments.length +
     snapshot.haltedTrips.length;
 
+  const needsAttentionBody =
+    needsAttentionCount === 0 ? (
+      <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-6 text-center text-xs text-zinc-500">
+        No overdue verifications, expiring E-Way bills, or halted trucks.
+      </div>
+    ) : (
+      <div className="stagger-rows space-y-2.5">
+        {snapshot.overdueVerifications.map((c) => (
+          <Link
+            key={`ov-${c.id}`}
+            href={`/management/verification/${c.id}`}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 hover:border-amber-400 transition-colors"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Badge variant="amber" className="px-2 py-0.5 text-[10px]">
+                  Overdue Queue
+                </Badge>
+                <span className="font-mono text-xs font-extrabold text-zinc-950">
+                  {c.id}
+                </span>
+              </div>
+              <p className="mt-1 truncate font-sans text-xs text-zinc-700">
+                {c.traderBusinessName} · Queued{" "}
+                {nowMs
+                  ? formatElapsedAge(c.submittedAt || c.updatedAt, nowMs)
+                  : "—"}
+              </p>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-amber-800" />
+          </Link>
+        ))}
+
+        {snapshot.expiringEwayConsignments.map((c) => (
+          <Link
+            key={`ewb-${c.id}`}
+            href={
+              c.status === "LOADED_PENDING_VERIFICATION"
+                ? `/management/verification/${c.id}`
+                : `/management/consignments/${c.id}`
+            }
+            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-[#FCE8E6]/60 p-3 hover:border-rose-400 transition-colors"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Badge variant="red" className="px-2 py-0.5 text-[10px]">
+                  EWB &lt;24h
+                </Badge>
+                <span className="font-mono text-xs font-extrabold text-zinc-950">
+                  {c.id}
+                </span>
+              </div>
+              <p className="mt-1 truncate font-sans text-xs text-zinc-700">
+                EWB #{c.ewayBill?.ewayBillNumber} expires soon
+              </p>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-[#C5221F]" />
+          </Link>
+        ))}
+
+        {snapshot.haltedTrips.map((t) => (
+          <Link
+            key={`halt-${t.id}`}
+            href={`/management/tracking?tripId=${t.id}`}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 hover:border-rose-400 transition-colors"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Badge variant="red" className="px-2 py-0.5 text-[10px]">
+                  {t.status === "HALTED" ? "Halted Truck" : "Route Alert"}
+                </Badge>
+                <span className="font-mono text-xs font-extrabold text-zinc-950">
+                  {t.consignmentId}
+                </span>
+              </div>
+              <p className="mt-1 truncate font-sans text-xs text-zinc-700">
+                → {t.destinationSiteName} ·{" "}
+                {nowMs ? formatElapsedAge(t.lastPingAt, nowMs) : "—"}
+              </p>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-rose-700" />
+          </Link>
+        ))}
+      </div>
+    );
+
+  const alertsFeedBody =
+    snapshot.recentAlerts.length === 0 ? (
+      <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-6 text-center text-xs text-zinc-500">
+        No active telemetry or verification SLA alerts.
+      </div>
+    ) : (
+      <div className="stagger-rows space-y-2.5">
+        {snapshot.recentAlerts.map((alrt) => {
+          const targetHref =
+            alrt.entityType === "DISCREPANCY"
+              ? `/management/discrepancies/${alrt.entityId}`
+              : alrt.entityType === "TRIP"
+              ? `/management/tracking?tripId=${alrt.entityId}`
+              : alrt.type === "OVERDUE_VERIFICATION"
+              ? `/management/verification/${alrt.entityId}`
+              : `/management/consignments/${alrt.entityId}`;
+
+          return (
+            <div
+              key={alrt.id}
+              className="flex flex-col gap-2.5 rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span
+                  className={cn(
+                    "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl",
+                    alrt.severity === "CRITICAL" || alrt.severity === "HIGH"
+                      ? "bg-[#FCE8E6] text-[#C5221F]"
+                      : "bg-amber-100 text-amber-800"
+                  )}
+                >
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Link
+                      href={targetHref}
+                      className="font-display text-xs sm:text-sm font-bold text-zinc-950 hover:text-emerald-700"
+                    >
+                      {alrt.title}
+                    </Link>
+                    <Badge
+                      variant={
+                        alrt.status === "RESOLVED"
+                          ? "green"
+                          : alrt.status === "ACKNOWLEDGED"
+                          ? "slate"
+                          : alrt.severity === "CRITICAL"
+                          ? "red"
+                          : "amber"
+                      }
+                      className="px-2 py-0 text-[10px]"
+                    >
+                      {alrt.status}
+                    </Badge>
+                  </div>
+                  <p className="mt-0.5 font-sans text-xs text-zinc-600">
+                    {alrt.message}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {alrt.status === "OPEN" && canAckAlerts && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    isLoading={acknowledgingId === alrt.id}
+                    onClick={() => handleAcknowledge(alrt.id)}
+                    leftIcon={<Check className="h-3 w-3" />}
+                  >
+                    Acknowledge
+                  </Button>
+                )}
+                <Link href={targetHref}>
+                  <Button type="button" size="sm" variant="ghost">
+                    Open
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-2.5 px-0.5">
         <div>
           <p className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-700">
             Surya Sangam Command Center · Uttar Pradesh
@@ -189,12 +376,23 @@ export default function ManagementDashboardPage() {
             Operations Dashboard
           </h1>
         </div>
+
+        {can(staff.role, "audit:view") && (
+          <Link
+            href="/management/audit"
+            className="btn-press inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3.5 font-sans text-xs font-semibold text-zinc-800 shadow-2xs transition-colors hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+          >
+            <ScrollText className="h-3.5 w-3.5 text-emerald-700" />
+            <span>Audit Log</span>
+            <ArrowRight className="h-3.5 w-3.5 text-zinc-400" />
+          </Link>
+        )}
       </div>
 
-      {/* KPI Grid */}
+      {/* KPI Grid (4 key KPIs on mobile, all 6 on sm+) */}
       <section
         aria-label="Operational KPIs"
-        className="stagger-rows grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
+        className="stagger-rows grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6"
       >
         {kpiCards.map((card) => {
           const Icon = card.icon;
@@ -242,7 +440,8 @@ export default function ManagementDashboardPage() {
               key={card.label}
               href={card.href}
               className={cn(
-                "group flex flex-col justify-between rounded-[18px] p-3.5 sm:p-4 shadow-xs transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:shadow-md motion-safe:hover:scale-[1.001]",
+                "group flex-col justify-between rounded-[18px] p-3 sm:p-4 shadow-xs transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:shadow-md motion-safe:hover:scale-[1.001]",
+                card.mobileImportant ? "flex" : "hidden sm:flex",
                 cardStyles.box
               )}
             >
@@ -373,7 +572,7 @@ export default function ManagementDashboardPage() {
         */}
 
         {/* Full-Width Live Fleet Map */}
-        <section className="lg:col-span-12 rounded-3xl bg-white p-5 shadow-xs space-y-3.5">
+        <section className="lg:col-span-12 rounded-2xl sm:rounded-3xl bg-white px-2.5 py-3.5 sm:p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="flex items-center gap-2 font-display text-base sm:text-lg font-bold text-zinc-950">
@@ -403,204 +602,75 @@ export default function ManagementDashboardPage() {
         </section>
       </div>
 
-      {/* Needs Attention + Latest Alerts Feed */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+      {/* Mobile: Single unified switchable card under map */}
+      <section className="lg:hidden rounded-2xl sm:rounded-3xl bg-white px-3 py-3.5 sm:p-4 shadow-xs space-y-3 overflow-hidden">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="min-w-0 truncate font-display text-sm sm:text-base font-bold text-zinc-950">
+            {mobileFeedTab === "ATTENTION"
+              ? `Needs Attention (${needsAttentionCount})`
+              : "Live Telemetry & SLA Alerts Feed"}
+          </h2>
+          <button
+            type="button"
+            onClick={() =>
+              setMobileFeedTab((prev) =>
+                prev === "ATTENTION" ? "ALERTS" : "ATTENTION"
+              )
+            }
+            aria-label={
+              mobileFeedTab === "ATTENTION"
+                ? "Switch to Live Telemetry & SLA Alerts Feed"
+                : "Switch to Needs Attention"
+            }
+            className="btn-press inline-flex shrink-0 items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1.5 font-sans text-[11px] font-semibold text-zinc-800 transition-colors hover:bg-zinc-200/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
+          >
+            <ArrowLeftRight className="h-3 w-3 text-emerald-700" />
+            <span>
+              {mobileFeedTab === "ATTENTION"
+                ? `SLA Alerts (${snapshot.recentAlerts.length})`
+                : `Attention (${needsAttentionCount})`}
+            </span>
+          </button>
+        </div>
+
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={mobileFeedTab}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -6 }}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 0.2,
+              ease: EASE_OUT,
+            }}
+          >
+            {mobileFeedTab === "ATTENTION" ? needsAttentionBody : alertsFeedBody}
+          </motion.div>
+        </AnimatePresence>
+      </section>
+
+      {/* Desktop: Needs Attention + Latest Alerts Feed */}
+      <div className="hidden lg:grid lg:grid-cols-12 lg:gap-5">
         {/* Needs Attention */}
-        <section className="lg:col-span-5 rounded-3xl bg-white p-5 shadow-xs space-y-3.5">
+        <section className="lg:col-span-5 rounded-3xl bg-white p-4 shadow-xs space-y-3.5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950">
               Needs Attention ({needsAttentionCount})
             </h2>
-            <Badge variant={needsAttentionCount > 0 ? "amber" : "green"}>
-              {needsAttentionCount > 0 ? "Action Required" : "Healthy"}
-            </Badge>
           </div>
 
-          {needsAttentionCount === 0 ? (
-            <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-6 text-center text-xs text-zinc-500">
-              No overdue verifications, expiring E-Way bills, or halted trucks.
-            </div>
-          ) : (
-            <div className="stagger-rows space-y-2.5">
-              {snapshot.overdueVerifications.map((c) => (
-                <Link
-                  key={`ov-${c.id}`}
-                  href={`/management/verification/${c.id}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3 hover:border-amber-400 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="amber" className="px-2 py-0.5 text-[10px]">
-                        Overdue Queue
-                      </Badge>
-                      <span className="font-mono text-xs font-extrabold text-zinc-950">
-                        {c.id}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate font-sans text-xs text-zinc-700">
-                      {c.traderBusinessName} · Queued{" "}
-                      {nowMs
-                        ? formatElapsedAge(c.submittedAt || c.updatedAt, nowMs)
-                        : "—"}
-                    </p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-amber-800" />
-                </Link>
-              ))}
-
-              {snapshot.expiringEwayConsignments.map((c) => (
-                <Link
-                  key={`ewb-${c.id}`}
-                  href={
-                    c.status === "LOADED_PENDING_VERIFICATION"
-                      ? `/management/verification/${c.id}`
-                      : `/management/consignments/${c.id}`
-                  }
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-[#FCE8E6]/60 p-3 hover:border-rose-400 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="red" className="px-2 py-0.5 text-[10px]">
-                        EWB &lt;24h
-                      </Badge>
-                      <span className="font-mono text-xs font-extrabold text-zinc-950">
-                        {c.id}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate font-sans text-xs text-zinc-700">
-                      EWB #{c.ewayBill?.ewayBillNumber} expires soon
-                    </p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-[#C5221F]" />
-                </Link>
-              ))}
-
-              {snapshot.haltedTrips.map((t) => (
-                <Link
-                  key={`halt-${t.id}`}
-                  href={`/management/tracking?tripId=${t.id}`}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 hover:border-rose-400 transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Badge variant="red" className="px-2 py-0.5 text-[10px]">
-                        {t.status === "HALTED" ? "Halted Truck" : "Route Alert"}
-                      </Badge>
-                      <span className="font-mono text-xs font-extrabold text-zinc-950">
-                        {t.consignmentId}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate font-sans text-xs text-zinc-700">
-                      → {t.destinationSiteName} ·{" "}
-                      {nowMs ? formatElapsedAge(t.lastPingAt, nowMs) : "—"}
-                    </p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 shrink-0 text-rose-700" />
-                </Link>
-              ))}
-            </div>
-          )}
+          {needsAttentionBody}
         </section>
 
         {/* Alerts Feed (Latest 10) */}
-        <section className="lg:col-span-7 rounded-3xl bg-white p-5 shadow-xs space-y-3.5">
+        <section className="lg:col-span-7 rounded-3xl bg-white p-4 shadow-xs space-y-3.5">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base sm:text-lg font-bold text-zinc-950">
               Live Telemetry &amp; SLA Alerts Feed
             </h2>
-            <Link
-              href="/management/tracking"
-              className="font-sans text-xs font-semibold text-emerald-700 hover:underline"
-            >
-              Manage All Alerts
-            </Link>
           </div>
 
-          {snapshot.recentAlerts.length === 0 ? (
-            <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-6 text-center text-xs text-zinc-500">
-              No active telemetry or verification SLA alerts.
-            </div>
-          ) : (
-            <div className="stagger-rows space-y-2.5">
-              {snapshot.recentAlerts.map((alrt) => {
-                const targetHref =
-                  alrt.entityType === "DISCREPANCY"
-                    ? `/management/discrepancies/${alrt.entityId}`
-                    : alrt.entityType === "TRIP"
-                    ? `/management/tracking?tripId=${alrt.entityId}`
-                    : alrt.type === "OVERDUE_VERIFICATION"
-                    ? `/management/verification/${alrt.entityId}`
-                    : `/management/consignments/${alrt.entityId}`;
-
-                return (
-                  <div
-                    key={alrt.id}
-                    className="flex flex-col gap-2.5 rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl",
-                          alrt.severity === "CRITICAL" || alrt.severity === "HIGH"
-                            ? "bg-[#FCE8E6] text-[#C5221F]"
-                            : "bg-amber-100 text-amber-800"
-                        )}
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            href={targetHref}
-                            className="font-display text-xs sm:text-sm font-bold text-zinc-950 hover:text-emerald-700"
-                          >
-                            {alrt.title}
-                          </Link>
-                          <Badge
-                            variant={
-                              alrt.status === "RESOLVED"
-                                ? "green"
-                                : alrt.status === "ACKNOWLEDGED"
-                                ? "slate"
-                                : alrt.severity === "CRITICAL"
-                                ? "red"
-                                : "amber"
-                            }
-                            className="px-2 py-0 text-[10px]"
-                          >
-                            {alrt.status}
-                          </Badge>
-                        </div>
-                        <p className="mt-0.5 font-sans text-xs text-zinc-600">
-                          {alrt.message}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {alrt.status === "OPEN" && canAckAlerts && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          isLoading={acknowledgingId === alrt.id}
-                          onClick={() => handleAcknowledge(alrt.id)}
-                          leftIcon={<Check className="h-3 w-3" />}
-                        >
-                          Acknowledge
-                        </Button>
-                      )}
-                      <Link href={targetHref}>
-                        <Button type="button" size="sm" variant="ghost">
-                          Open
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {alertsFeedBody}
         </section>
       </div>
     </div>

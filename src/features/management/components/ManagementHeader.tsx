@@ -18,9 +18,11 @@ import type { AppNotification, Consignment, StaffUser } from "@/types";
 import { EASE_OUT, MOTION_DURATION } from "@/lib/constants";
 import { formatDateTime } from "@/lib/formatters";
 import { STAFF_ROLE_META } from "@/lib/permissions";
+import { useNow } from "@/hooks/useNow";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { consignmentAdminService } from "@/services/management/consignmentAdminService";
 import { notificationService } from "@/services/management/notificationService";
+import { settingsService } from "@/services/management/settingsService";
 import { SuryaLogo } from "@/components/ui/SuryaLogo";
 import { Badge } from "@/components/ui/Badge";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
@@ -36,6 +38,7 @@ export function ManagementHeader({
   onOpenMobileDrawer,
 }: ManagementHeaderProps) {
   const router = useRouter();
+  const nowMs = useNow(15000);
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedQuery = useDebouncedValue(searchQuery, 300);
   const [searchResults, setSearchResults] = useState<Consignment[]>([]);
@@ -43,14 +46,29 @@ export function ManagementHeader({
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const searchRef = useRef<HTMLDivElement>(null);
   const notifRef = useRef<HTMLDivElement>(null);
 
   const loadNotifications = useCallback(async () => {
     try {
-      const items = await notificationService.list();
-      setNotifications(items);
+      const [items, prefs] = await Promise.all([
+        notificationService.list(),
+        settingsService.getPrefs().catch(() => null),
+      ]);
+      const minSev = prefs?.notifications.minSeverity ?? "LOW";
+      const sevRank = (s: AppNotification["severity"]) =>
+        s === "error" ? 3 : s === "warning" ? 2 : 1;
+      const minRank =
+        minSev === "CRITICAL"
+          ? 4
+          : minSev === "HIGH"
+          ? 3
+          : minSev === "MEDIUM"
+          ? 2
+          : 1;
+      setNotifications(items.filter((n) => sevRank(n.severity) >= minRank));
     } catch {
       // ignore initial auth transition
     }
@@ -63,10 +81,12 @@ export function ManagementHeader({
 
     const onSync = () => void loadNotifications();
     window.addEventListener("suryanexa:notifications-updated", onSync);
+    window.addEventListener("suryanexa:prefs-updated", onSync);
     window.addEventListener("storage", onSync);
     return () => {
       window.clearTimeout(t);
       window.removeEventListener("suryanexa:notifications-updated", onSync);
+      window.removeEventListener("suryanexa:prefs-updated", onSync);
       window.removeEventListener("storage", onSync);
     };
   }, [loadNotifications]);
@@ -110,8 +130,26 @@ export function ManagementHeader({
     };
   }, []);
 
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    const initTimer = window.requestAnimationFrame(onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(initTimer);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
   const unreadCount = notifications.filter((n) => !n.read).length;
   const roleMeta = STAFF_ROLE_META[staff.role];
+  const liveTimeLabel = nowMs
+    ? new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Kolkata",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(nowMs)
+    : "--:--";
 
   const handleMarkRead = async (id: string) => {
     await notificationService.markRead(id);
@@ -126,15 +164,22 @@ export function ManagementHeader({
   };
 
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/80 backdrop-blur-sm sm:backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3.5 py-2.5 sm:px-6 lg:pl-[5.25rem]">
+    <header
+      className={cn(
+        "sticky top-0 z-30 transition-colors duration-200",
+        scrolled
+          ? "border-b border-zinc-200/70 bg-white/80 backdrop-blur-md shadow-2xs"
+          : "border-b border-transparent bg-[#ECEFF0]"
+      )}
+    >
+      <div className="flex h-16 w-full items-center justify-between gap-2.5 px-2.5 sm:px-5 md:grid md:grid-cols-[1fr_minmax(0,26rem)_1fr] md:items-center md:gap-4 lg:grid-cols-[1fr_minmax(0,30rem)_1fr] lg:pl-8 lg:pr-6">
         {/* Left: Mobile Hamburger + Logo */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0 md:justify-self-start">
           <button
             type="button"
             onClick={onOpenMobileDrawer}
             aria-label="Open navigation menu"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-800 hover:bg-zinc-50 lg:hidden cursor-pointer"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/75 bg-white text-zinc-800 shadow-2xs hover:bg-zinc-50 lg:hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
           >
             <Menu className="h-4 w-4" />
           </button>
@@ -148,9 +193,9 @@ export function ManagementHeader({
         </div>
 
         {/* Center: Global Search (ID, PO, Vehicle, Site) */}
-        <div ref={searchRef} className="relative hidden md:block flex-1 max-w-md">
-          <div className="flex h-9 items-center rounded-full border border-zinc-200 bg-[#FAF8F3] px-3.5 transition-all focus-within:border-emerald-600 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-500/20">
-            <Search className="mr-2 h-3.5 w-3.5 text-zinc-400 shrink-0" />
+        <div ref={searchRef} className="relative hidden md:block w-full md:justify-self-center">
+          <div className="flex h-10 items-center rounded-full border border-zinc-200/75 bg-white px-4 shadow-2xs transition-all hover:border-zinc-300 focus-within:border-emerald-600 focus-within:ring-2 focus-within:ring-emerald-500/20">
+            <Search className="mr-2.5 h-4 w-4 text-zinc-400 shrink-0" />
             <input
               type="text"
               value={searchQuery}
@@ -161,7 +206,7 @@ export function ManagementHeader({
               }}
               placeholder="Search ID, PO, vehicle plate, or site..."
               aria-label="Global consignment and site search"
-              className="w-full bg-transparent font-sans text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
+              className="w-full bg-transparent font-sans text-[13px] text-zinc-900 placeholder:text-zinc-400 focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -171,7 +216,7 @@ export function ManagementHeader({
                   setSearchResults([]);
                 }}
                 aria-label="Clear global search"
-                className="rounded-full p-0.5 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                className="ml-1.5 rounded-full p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -242,19 +287,39 @@ export function ManagementHeader({
           </AnimatePresence>
         </div>
 
-        {/* Right: Notification Bell + Role & Name Chip */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Right: Live Clock Pill + Notification Bell + Role & Name Chip */}
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0 md:justify-self-end">
+          {/* Live IST Time Pill */}
+          <div
+            aria-label={`Live console time ${liveTimeLabel}`}
+            className="inline-flex h-9 sm:h-10 items-center gap-1.5 sm:gap-2 rounded-full border border-zinc-200/75 bg-white py-1 pl-1.5 pr-2.5 sm:pl-2 sm:pr-3.5 shadow-2xs whitespace-nowrap"
+          >
+            <span className="flex h-5 w-5 sm:h-6 sm:w-6 shrink-0 items-center justify-center rounded-full bg-[#DCF6E8]">
+              <span className="h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-[#0E6A41]" />
+            </span>
+            <span className="font-sans text-[11px] sm:text-[13px] font-semibold text-zinc-950 tabular-nums">
+              {liveTimeLabel}
+            </span>
+            <span className="hidden min-[400px]:inline font-sans text-[11px] sm:text-[13px] font-normal text-zinc-500">
+              Live
+            </span>
+          </div>
+
+          {/* Notification Bell */}
           <div ref={notifRef} className="relative">
             <button
               type="button"
               onClick={() => setNotifOpen((prev) => !prev)}
               aria-label={`Notifications (${unreadCount} unread)`}
               aria-expanded={notifOpen}
-              className="relative flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              className={cn(
+                "relative flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border bg-white text-zinc-700 shadow-2xs transition-colors hover:text-zinc-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600",
+                notifOpen ? "border-emerald-500 text-zinc-950" : "border-zinc-200/75"
+              )}
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
               {unreadCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#F43F5E] px-1 font-mono text-[10px] font-bold text-white shadow">
+                <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F43F5E] px-1 font-sans text-[10px] font-bold text-white ring-2 ring-[#ECEFF0]">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -370,7 +435,7 @@ export function ManagementHeader({
           </div>
 
           {/* Role + Name Chip */}
-          <div className="hidden sm:flex items-center gap-2 rounded-full border border-zinc-200 bg-white py-1 pl-1.5 pr-3 shadow-2xs">
+          <div className="hidden lg:flex h-10 items-center gap-2 rounded-full border border-zinc-200/75 bg-white py-1.5 pl-2 pr-3.5 shadow-2xs">
             <Badge
               variant={roleMeta.badgeVariant}
               className="px-2 py-0.5 text-[10px]"

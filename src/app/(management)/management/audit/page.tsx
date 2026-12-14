@@ -208,34 +208,37 @@ export default function AuditLogPage() {
         </Button>
       </div>
 
-      {/* Filters */}
-      <div className="rounded-2xl border border-[#ece8dc] bg-white p-4 shadow-xs space-y-3">
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
-          <SearchSortBar
-            searchQuery={actorQuery}
-            onSearchChange={setActorQuery}
-            searchPlaceholder="Filter by actor name or ID..."
-            className="lg:col-span-2"
-          />
-
-          <Select
-            value={entityType}
-            onChange={setEntityType}
-            options={ENTITY_OPTIONS}
-          />
-
-          <Select
-            value={action}
-            onChange={setAction}
-            options={ACTION_OPTIONS}
-          />
-
-          <div className="flex items-center gap-2">
+      {/* Filters (direct on canvas, matching Verification Queue) */}
+      <div className="space-y-3">
+        <SearchSortBar
+          searchQuery={actorQuery}
+          onSearchChange={setActorQuery}
+          searchPlaceholder="Filter by actor name or ID..."
+        >
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <Select
+              aria-label="Entity Type"
+              value={entityType}
+              onChange={setEntityType}
+              options={ENTITY_OPTIONS}
+              containerClassName="w-full sm:w-44"
+              triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+              menuClassName="min-w-[12rem]"
+            />
+            <Select
+              aria-label="Action Filter"
+              value={action}
+              onChange={setAction}
+              options={ACTION_OPTIONS}
+              containerClassName="w-full sm:w-48"
+              triggerClassName="h-10 rounded-full bg-white shadow-2xs"
+              menuClassName="min-w-[15rem]"
+            />
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="w-full"
+              className="h-10 rounded-full bg-white shadow-2xs px-4"
               leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
               onClick={() => {
                 setActorQuery("");
@@ -248,25 +251,25 @@ export default function AuditLogPage() {
               Reset Filters
             </Button>
           </div>
-        </div>
+        </SearchSortBar>
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <label className="flex items-center gap-2 font-sans text-xs text-zinc-600">
-            <span>From:</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3.5 shadow-2xs font-sans text-xs text-zinc-600">
+            <span className="font-semibold text-zinc-500">From</span>
             <input
               type="date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none"
+              className="bg-transparent text-xs text-zinc-800 focus:outline-none"
             />
           </label>
-          <label className="flex items-center gap-2 font-sans text-xs text-zinc-600">
-            <span>To:</span>
+          <label className="inline-flex h-9 items-center gap-2 rounded-full border border-zinc-200/80 bg-white px-3.5 shadow-2xs font-sans text-xs text-zinc-600">
+            <span className="font-semibold text-zinc-500">To</span>
             <input
               type="date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="h-9 rounded-xl border border-zinc-200 bg-white px-2.5 text-xs text-zinc-800 focus:border-emerald-500 focus:outline-none"
+              className="bg-transparent text-xs text-zinc-800 focus:outline-none"
             />
           </label>
           <span className="ml-auto font-sans text-xs font-semibold text-zinc-500">

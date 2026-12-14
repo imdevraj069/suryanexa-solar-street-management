@@ -6,7 +6,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
-  Cpu,
   MapPin,
   Navigation,
   Pause,
@@ -30,6 +29,7 @@ import { installationService } from "@/services/management/installationService";
 import { simulationService } from "@/services/management/simulationService";
 import { trackingService } from "@/services/management/trackingService";
 import { useStaff } from "@/features/management/context/StaffContext";
+import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -209,10 +209,7 @@ export default function FieldSimulatorPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <Badge variant="amber" dot className="mb-1.5">
-            <Cpu className="h-3 w-3" />
-            Dev-Only Admin Tool · Mock Driver &amp; Installer Apps
-          </Badge>
+          <ManagementBreadcrumbs items={[{ label: "Field Simulator" }]} />
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
             Field App Simulator
           </h1>

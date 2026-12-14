@@ -9,12 +9,9 @@ import {
   BadgeCheck,
   BarChart3,
   ClipboardList,
-  Cpu,
   IndianRupee,
   LayoutDashboard,
-  LogOut,
   MapPinned,
-  ScrollText,
   Settings,
   ShieldCheck,
   Users,
@@ -42,8 +39,6 @@ export function getManagementNavGroups(
   ecosystem: MgmtNavItem[];
   system: MgmtNavItem[];
 } {
-  const isDev = process.env.NODE_ENV !== "production";
-
   const primary: MgmtNavItem[] = [
     { label: "Dashboard", href: "/management/dashboard", icon: LayoutDashboard },
     {
@@ -80,34 +75,12 @@ export function getManagementNavGroups(
   ];
 
   const system: MgmtNavItem[] = [
-    ...(can(role, "audit:view")
-      ? [
-          {
-            label: "Audit Log",
-            href: "/management/audit",
-            icon: ScrollText,
-            adminOnly: true,
-          },
-        ]
-      : []),
-    ...(can(role, "settings:write")
+    ...(can(role, "management:view")
       ? [
           {
             label: "Settings",
             href: "/management/settings",
             icon: Settings,
-            adminOnly: true,
-          },
-        ]
-      : []),
-    ...(isDev && can(role, "dev:simulator")
-      ? [
-          {
-            label: "Field Simulator",
-            href: "/management/dev/simulator",
-            icon: Cpu,
-            adminOnly: true,
-            devOnly: true,
           },
         ]
       : []),
@@ -127,16 +100,12 @@ interface ManagementPillSidebarProps {
   role: StaffRole;
   verificationCount: number;
   openDiscrepanciesCount: number;
-  onLogout: () => void;
-  loggingOut?: boolean;
 }
 
 export function ManagementPillSidebar({
   role,
   verificationCount,
   openDiscrepanciesCount,
-  onLogout,
-  loggingOut = false,
 }: ManagementPillSidebarProps) {
   const pathname = usePathname() || "";
   const { primary, ecosystem, system } = getManagementNavGroups(role, {
@@ -186,7 +155,7 @@ export function ManagementPillSidebar({
   return (
     <aside
       aria-label="Management console navigation"
-      className="fixed left-4 top-1/2 z-[55] hidden -translate-y-1/2 lg:flex flex-col items-center rounded-full bg-[#16232e] px-2 py-2.5 shadow-2xl shadow-zinc-950/25 border border-white/10"
+      className="fixed left-7 top-1/2 z-[55] hidden -translate-y-1/2 lg:flex flex-col items-center rounded-full bg-[#16232e] px-2 py-2.5 shadow-2xl shadow-zinc-950/25 border border-white/10"
     >
       <nav className="flex flex-col items-center space-y-1">
         {primary.map(renderDockItem)}
@@ -194,21 +163,12 @@ export function ManagementPillSidebar({
         <div className="my-1 h-px w-6 bg-white/15" aria-hidden="true" />
         {ecosystem.map(renderDockItem)}
 
-        <div className="my-1 h-px w-6 bg-white/15" aria-hidden="true" />
-        {system.map(renderDockItem)}
-
-        <button
-          type="button"
-          onClick={onLogout}
-          disabled={loggingOut}
-          aria-label="Logout"
-          className="group relative flex h-9 w-9 items-center justify-center rounded-full text-zinc-400 hover:bg-rose-500/20 hover:text-rose-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
-        >
-          <LogOut className="h-[17px] w-[17px]" />
-          <span className="pointer-events-none absolute left-full ml-3.5 hidden whitespace-nowrap rounded-lg bg-[#16232e] px-2.5 py-1 font-sans text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity duration-150 group-hover:opacity-100 lg:block">
-            {loggingOut ? "Signing out..." : "Logout"}
-          </span>
-        </button>
+        {system.length > 0 && (
+          <>
+            <div className="my-1 h-px w-6 bg-white/15" aria-hidden="true" />
+            {system.map(renderDockItem)}
+          </>
+        )}
       </nav>
     </aside>
   );

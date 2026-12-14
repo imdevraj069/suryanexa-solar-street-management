@@ -4,7 +4,7 @@ import React, { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, X } from "lucide-react";
+import { X } from "lucide-react";
 import type { StaffUser } from "@/types";
 import { cn } from "@/lib/cn";
 import { EASE_OUT, MOTION_DURATION } from "@/lib/constants";
@@ -21,8 +21,6 @@ interface ManagementMobileDrawerProps {
   staff: StaffUser;
   verificationCount: number;
   openDiscrepanciesCount: number;
-  onLogout: () => void;
-  loggingOut?: boolean;
 }
 
 export function ManagementMobileDrawer({
@@ -31,8 +29,6 @@ export function ManagementMobileDrawer({
   staff,
   verificationCount,
   openDiscrepanciesCount,
-  onLogout,
-  loggingOut = false,
 }: ManagementMobileDrawerProps) {
   const pathname = usePathname() || "";
   const { primary, ecosystem, system } = getManagementNavGroups(staff.role, {
@@ -157,21 +153,6 @@ export function ManagementMobileDrawer({
                 </>
               )}
             </nav>
-
-            <div className="border-t border-white/10 pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onLogout();
-                }}
-                disabled={loggingOut}
-                className="flex w-full items-center gap-2.5 rounded-2xl px-3.5 py-2.5 font-sans text-sm font-semibold text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>{loggingOut ? "Signing out..." : "Logout"}</span>
-              </button>
-            </div>
           </motion.aside>
         </div>
       )}

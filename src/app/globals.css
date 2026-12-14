@@ -203,6 +203,31 @@ input[type="button"]:active:not(:disabled),
   scrollbar-width: none;
 }
 
+/* Custom sleek thin scrollbar (removes native browser arrow buttons) */
+.surya-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 35, 46, 0.22) transparent;
+}
+.surya-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.surya-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.surya-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(22, 35, 46, 0.2);
+  border-radius: 9999px;
+}
+.surya-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(22, 35, 46, 0.36);
+}
+.surya-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Isolate Leaflet stacking context cleanly below sticky headers & portaled modals */
 .leaflet-container {
   z-index: 0 !important;
@@ -212,4 +237,26 @@ input[type="button"]:active:not(:disabled),
 .leaflet-top,
 .leaflet-bottom {
   z-index: 10 !important;
+}
+
+/* Display Preferences: Table/Card Density & Reduced Motion Override */
+:root {
+  --mgmt-table-py: 0.75rem;
+}
+
+[data-density="compact"] {
+  --mgmt-table-py: 0.45rem;
+}
+
+[data-density="compact"] table td,
+[data-density="compact"] table th {
+  padding-top: var(--mgmt-table-py);
+  padding-bottom: var(--mgmt-table-py);
+}
+
+[data-reduced-motion="always"] *,
+[data-reduced-motion="always"] *::before,
+[data-reduced-motion="always"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }

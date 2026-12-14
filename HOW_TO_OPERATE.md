@@ -59,8 +59,8 @@ Only one portal session runs cleanly per login guard (`middleware.ts` enforces z
      - **Request Resubmission** (select fields + reason) — logs out/switches to Trader -> Trader sees `"Edit and resubmit"` on `/trader/consignments/[id]` to reopen the wizard with data intact.
      - **Approve Dispatch** — confirms modal, transitions status to **Dispatch Approved**, writes an audit log entry, notifies the trader, and automatically generates a planned **Trip** with 120km checkpoints and site geofence.
 
-### Step C: Field Simulator Drives the Truck & Triggers Alerts (`/management/dev/simulator` — Dev & Admin Only)
-1. Open **Field Simulator** (`/management/dev/simulator`, visible in sidebar when `NODE_ENV !== 'production'` and logged in as Admin).
+### Step C: Field Simulator Drives the Truck & Triggers Alerts (`/management/dev/simulator` — Dev & Admin Direct URL)
+1. Logged in as **Admin** (`SS-ADM-001`) while running `npm run dev`, navigate directly to **`/management/dev/simulator`** in your browser address bar (there is intentionally no sidebar or UI button for this dev tool).
 2. Under **1. Fleet Telemetry & Route Driver**:
    - Select the active Trip and set speed (`x1`, `x10`, `x60`) or click **Auto-Drive** to stream live GPS coordinates.
    - Click **Inject Long Halt**, **Inject Route Deviation**, **Inject GPS Loss**, or **Reached Checkpoint** to watch live markers and `HIGH`/`CRITICAL` alerts fire in real time on **Live Tracking** (`/management/tracking`).

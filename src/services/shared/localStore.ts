@@ -32,6 +32,10 @@ export const STORAGE_KEYS = {
   AUDIT_LOG: "suryanexa_mgmt_audit_log_v1",
   NOTIFICATIONS: "suryanexa_mgmt_notifications_v1",
   SLA_CONFIG: "suryanexa_mgmt_sla_config_v1",
+  ROUTE_TAT_OVERRIDES: "suryanexa_mgmt_route_overrides_v1",
+  USER_PREFS: "suryanexa_mgmt_user_prefs_v1",
+  SECURITY_POLICY: "suryanexa_mgmt_security_policy_v1",
+  LAST_RESET_AT: "suryanexa_mgmt_last_reset_at_v1",
 } as const;
 
 export const MANAGEMENT_STORAGE_KEYS: readonly string[] = [
@@ -56,6 +60,9 @@ export const MANAGEMENT_STORAGE_KEYS: readonly string[] = [
   STORAGE_KEYS.AUDIT_LOG,
   STORAGE_KEYS.NOTIFICATIONS,
   STORAGE_KEYS.SLA_CONFIG,
+  STORAGE_KEYS.ROUTE_TAT_OVERRIDES,
+  STORAGE_KEYS.USER_PREFS,
+  STORAGE_KEYS.SECURITY_POLICY,
 ];
 
 export function isBrowser(): boolean {

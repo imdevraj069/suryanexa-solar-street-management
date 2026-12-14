@@ -245,7 +245,7 @@ export interface DashboardSummary {
   recentConsignments: Consignment[];
 }
 
-export type ProjectStatus = "ACTIVE" | "COMPLETED" | "ON_HOLD";
+export type ProjectStatus = "ACTIVE" | "COMPLETED" | "ON_HOLD" | "ARCHIVED";
 
 export interface Project {
   id: string;
@@ -661,6 +661,102 @@ export interface SlaConfig {
   gpsLostMinutes: number;
   checkpointIntervalKm: number;
   defaultGeofenceMeters: number;
+  ewayExpiringWarningHours?: number;
+}
+
+export interface RouteTatOverride {
+  id: string;
+  origin: string;
+  destination: string;
+  tatHours: number;
+  updatedAt: string;
+}
+
+export type NotificationChannel = "inApp" | "email" | "sms" | "whatsapp";
+
+export type AlertTypeKey =
+  | "LONG_HALT"
+  | "ROUTE_DEVIATION"
+  | "GPS_LOST"
+  | "DELAY_TAT"
+  | "EWAY_EXPIRING"
+  | "OVERDUE_VERIFICATION"
+  | "DISCREPANCY";
+
+export interface UserNotificationPrefs {
+  channels: Record<AlertTypeKey, Record<NotificationChannel, boolean>>;
+  minSeverity: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  quietHoursEnabled: boolean;
+  quietStartIst: string;
+  quietEndIst: string;
+  dailyDigestEnabled: boolean;
+}
+
+export type DefaultLandingRoute =
+  | "/management/dashboard"
+  | "/management/verification"
+  | "/management/consignments"
+  | "/management/tracking";
+
+export interface UserDisplayPrefs {
+  defaultLandingPage: DefaultLandingRoute;
+  tableDensity: "comfortable" | "compact";
+  clockFormat: "12h" | "24h";
+  dateFormat: "DD MMM YYYY" | "YYYY-MM-DD" | "DD/MM/YYYY";
+  reducedMotion: "system" | "always";
+}
+
+export interface UserSettingsPrefs {
+  userId: string;
+  notifications: UserNotificationPrefs;
+  display: UserDisplayPrefs;
+  updatedAt: string;
+}
+
+export interface SecurityPolicyConfig {
+  sessionTimeoutMinutes: number;
+  requireStrongPasswords: boolean;
+  updatedAt: string;
+}
+
+export interface MockStaffSessionRecord {
+  id: string;
+  deviceLabel: string;
+  location: string;
+  lastActiveAt: string;
+  isCurrent: boolean;
+}
+
+export interface SettingsBundleExport {
+  schemaVersion: number;
+  exportedAt: string;
+  sla: SlaConfig;
+  routeOverrides: RouteTatOverride[];
+  displayDefaults: UserDisplayPrefs;
+}
+
+export interface CsvSitePreviewRow {
+  rowNumber: number;
+  status: "VALID" | "DUPLICATE" | "INVALID";
+  code: string;
+  name: string;
+  block: string;
+  district: string;
+  lat: number | null;
+  lng: number | null;
+  plannedPoles: number | null;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface CsvSiteValidationPreview {
+  projectId: string;
+  totalRows: number;
+  validCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  warningCount: number;
+  rows: CsvSitePreviewRow[];
 }
 
 export interface PaginatedResult<T> {

@@ -23,7 +23,7 @@ npm run dev
 ```
 
 ### Scripts
-- `npm run dev` — Start development server (`http://localhost:3000`) — enables dev-only Field Simulator & QA video stub
+- `npm run dev` — Start development server (`http://localhost:3000`) — enables the hidden Admin-only Field Simulator route (`/management/dev/simulator`) & QA video stub
 - `npm run typecheck` — Run `tsc --noEmit`
 - `npm run lint` — Run `eslint .` (enforces React 19 rules + cross-portal import isolation)
 - `npm run build` — Production build (`NODE_ENV=production` disables dev simulator controls)
@@ -44,6 +44,11 @@ npm run dev
 - **Viewer** (strictly read-only observer): `SS-VWR-001` / `View@12345`
 
 > Both login pages offer one-click demo auto-fill buttons and reject wrong-portal accounts cleanly (`"Use the staff login"` / `"Use the trader login"`).
+
+### Accessing the Dev Field Simulator (`/management/dev/simulator`)
+- No sidebar or navigation button links to the simulator in the Management Console UI.
+- In non-production builds (`npm run dev`, i.e., `NODE_ENV !== 'production'`), signed-in **Admin** staff (`SS-ADM-001`) can open it directly by entering **`/management/dev/simulator`** in the browser address bar (e.g., `http://localhost:3000/management/dev/simulator`).
+- Use it to step/auto-drive trips (`x1`/`x10`/`x60`), inject long halts/route deviations/GPS loss alerts, simulate geofence arrivals & OTP handshakes, submit unloading receipts, and post installer stage reports. Non-Admin roles and production builds receive a restricted access screen / `ForbiddenError`.
 
 ---
 
@@ -74,7 +79,7 @@ src/
 │       ├── payments/                         # Admin-only escrow milestones & UTR release
 │       ├── reports/                          # 6 prebuilt MIS reports with CSV + landscape PDF export
 │       ├── notifications/, audit/, settings/ # Operations inbox, Admin audit log, Admin SLA/Staff/Projects/CSV Sites/Demo Reset
-│       └── dev/simulator/                    # Dev-only (NODE_ENV !== 'production') & Admin-only telemetry/field simulator
+│       └── dev/simulator/                    # Direct-URL-only (no sidebar/UI button), dev-only & Admin-only telemetry/field simulator
 ├── components/ui/                            # Shared primitives (Button, Input, Select, Modal, ConfirmModal, Badge, Toggle, Stepper, FileDropzone, VideoPlayer, SearchSortBar, ConsignmentStatusBadge, Skeleton)
 ├── features/
 │   ├── trader/                               # Trader-only components & hooks (useDraft, useGeolocation, useMediaRecorder, Wizard steps)
@@ -254,10 +259,15 @@ Currently, media binaries (`Blob`) are stored in IndexedDB (`idb-keyval`) and st
 | `notificationService.list()` / `getUnreadCount()` | `/api/management/notifications` | `GET` | `viewer` | Management bell & inbox notifications |
 | `notificationService.markRead(id)` / `markAllRead()` | `/api/management/notifications/...` | `POST` | `viewer` | Marks notifications read |
 | `auditService.list(filters)` / `listByEntity(entityId)` | `/api/management/audit` | `GET` | `admin`/`viewer` | Immutable actor/entity audit stream (`list` Admin-only; entity panel scoped) |
-| `settingsService.getSlaConfig()` / `updateSlaConfig(next)` | `/api/management/settings/sla` | `GET`/`PUT` | `viewer`/`admin` | Configurable verification SLA, halt, deviation, GPS-lost thresholds |
-| `settingsService.listStaffUsers()` / `createStaffUser` / `updateStaffRole` / `toggleStaffActive` | `/api/management/settings/staff` | `GET`/`POST`/`PATCH` | `admin` | Staff RBAC user provisioning (cannot self-demote or self-disable) |
-| `settingsService.createProject(input)` / `bulkImportSitesCsv(projectId, csv)` | `/api/management/settings/sites/bulk` | `POST` | `admin` | EPC project provisioning & CSV bulk site ingestion |
-| `settingsService.resetDemoData()` | *Demo-only (`suryanexa_mgmt_*`)* | — | `admin` | Re-seeds management sandbox without affecting trader data |
+| `settingsService.getSla()` / `updateSla(next)` / `resetSlaGroup(group)` | `/api/management/settings/sla` | `GET`/`PUT`/`POST` | `viewer` (read) / `admin` (write) | Validates cross-field SLA rules, writes diff audit, emits live sync |
+| `settingsService.listRouteOverrides()` / `saveRouteOverride` / `deleteRouteOverride` | `/api/management/settings/route-overrides` | `GET`/`POST`/`DELETE` | `viewer` / `admin` | Corridor TAT overrides with duplicate corridor validation |
+| `settingsService.listStaffUsers()` / `inviteStaff` / `updateStaffRole` / `toggleStaffActive` / `resetStaffPassword` | `/api/management/settings/staff` | `GET`/`POST`/`PATCH` | `admin` | Staff RBAC provisioning, role diff audit, self/last-admin guards |
+| `settingsService.createProject` / `updateProject` / `listProjectSites` / `updateSite` / `deleteSite` | `/api/management/settings/projects` | `POST`/`PATCH`/`GET`/`DELETE` | `admin` | Project lifecycle, archive/restore, paginated site management |
+| `settingsService.validateSiteCsv` / `importValidSites` / `undoImportedSites` | `/api/management/settings/sites/validate-csv` & `/bulk` | `POST` | `admin` | 3-step CSV parser/validator (India bounds, dupes) + atomic import |
+| `settingsService.getPrefs()` / `updatePrefs(patch)` | `/api/management/settings/prefs` | `GET`/`PUT` | `viewer` (self) | Per-user notification channel matrix & display density/clock/motion |
+| `settingsService.getSecurityPolicy()` / `updateSecurityPolicy` / `changeOwnPassword` / `listMockActiveSessions` / `signOutOtherSessions` | `/api/management/settings/security` | `GET`/`PUT`/`POST` | `viewer` (self) / `admin` (policy) | Idle session timeout, password policy & active sessions |
+| `settingsService.exportSettingsBundle` / `importSettingsBundle` / `reseedMissingDemoData` / `resetDemoData` | `/api/management/settings/data/*` | `GET`/`POST` | `admin` | JSON bundle backup/restore & scoped management sandbox reset |
+| `settingsService.listSettingsHistory` / `revertHistoryEntry` | `/api/management/settings/history` | `GET`/`POST` | `admin` | Filtered settings audit diff log & SLA/override revert |
 | `simulationService.*` (8 methods) | *Dev-only (`NODE_ENV !== 'production'`)* | — | `admin` | Driver/Installer app simulator (`stepTripRoute`, `injectLongHalt`, `injectRouteDeviation`, `injectGpsLost`, `markCheckpointReached`, `simulateArrival`, `simulateUnloadingReceipt`, `simulateStageReport`) |
 
 ---
