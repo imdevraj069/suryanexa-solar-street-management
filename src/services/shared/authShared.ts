@@ -258,14 +258,10 @@ export function readTraderSessionSync(): AuthSession | null {
   }
   const traders = ensureSeededTraders();
   const matched = traders.find((u) => u.id === session.userId);
-  if (!matched) {
-    clearTraderSessionCookie();
-    return null;
-  }
   return {
     ...session,
     role: "trader",
-    name: matched.contactPerson,
+    name: matched?.contactPerson || session.name || session.email || "Trader",
   };
 }
 
@@ -281,15 +277,11 @@ export function readStaffSessionSync(): StaffSession | null {
   }
   const staff = ensureSeededStaff();
   const matched = staff.find((u) => u.id === session.userId && u.active);
-  if (!matched) {
-    clearMgmtSessionCookie();
-    return null;
-  }
   return {
     ...session,
-    sangamId: session.sangamId || matched.sangamId,
-    role: matched.role,
-    name: matched.name,
+    sangamId: session.sangamId || matched?.sangamId || "SUPA-STAFF",
+    role: matched?.role || session.role,
+    name: matched?.name || session.name || session.email || "Staff",
   };
 }
 
