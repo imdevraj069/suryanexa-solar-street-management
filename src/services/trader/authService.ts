@@ -176,39 +176,63 @@ export const authService = {
   },
 
   async logout(): Promise<void> {
-    await simulateLatency(250, 400);
+    const supabase = createSupabaseClient();
+    await supabase.auth.signOut().catch(() => {});
     removeStorageKey(STORAGE_KEYS.SESSION);
     clearTraderSessionCookie();
   },
 
   async getCurrentUser(): Promise<User | null> {
-    await simulateLatency(180, 320);
     if (!isBrowser()) return null;
-
-    const users = ensureSeededTraders();
-    const session = readJsonStorage<AuthSession | null>(
-      STORAGE_KEYS.SESSION,
-      null
-    );
-    if (!session) {
-      clearTraderSessionCookie();
-      return null;
-    }
-
-    if (session.role && session.role !== "trader") {
-      clearTraderSessionCookie();
-      return null;
-    }
-
-    const matched = users.find((u) => u.id === session.userId);
-    if (!matched) {
+    const supabase = createSupabaseClient();
+    const { data: { user: authUser }, error } = await supabase.auth.getUser();
+    if (error || !authUser) {
       removeStorageKey(STORAGE_KEYS.SESSION);
       clearTraderSessionCookie();
       return null;
     }
 
-    setTraderSessionCookie(matched.id);
-    return toPublicUser(matched);
+    const [{ data: profile }, { data: membership }] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name, email, phone, role, status")
+        .eq("id", authUser.id)
+        .maybeSingle(),
+      supabase
+        .from("organization_members")
+        .select("org_role, organizations(id, name, type, gst_number)")
+        .eq("user_id", authUser.id)
+        .eq("status", "active")
+        .maybeSingle(),
+    ]);
+
+    const org = membership?.organizations as unknown as {
+      id: string;
+      name: string;
+      type: string;
+      gst_number: string | null;
+    } | null;
+
+    const user: User = {
+      id: authUser.id,
+      businessName: org?.name ?? "Solar Partner",
+      contactPerson: profile?.full_name ?? authUser.email ?? "Partner",
+      email: profile?.email ?? authUser.email ?? "",
+      phone: profile?.phone ?? "",
+      gstin: org?.gst_number ?? undefined,
+      createdAt: authUser.created_at,
+      updatedAt: new Date().toISOString(),
+    };
+
+    writeJsonStorage(STORAGE_KEYS.SESSION, {
+      userId: user.id,
+      email: user.email,
+      name: user.contactPerson,
+      role: "trader",
+      issuedAt: new Date().toISOString(),
+    } satisfies AuthSession);
+    setTraderSessionCookie(user.id);
+    return user;
   },
 
   async updateProfile(payload: UpdateProfilePayload): Promise<User> {
