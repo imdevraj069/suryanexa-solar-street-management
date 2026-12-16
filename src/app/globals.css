@@ -1,0 +1,262 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Brand Green Shades */
+  --ag-green-900: #1b5e20;
+  --ag-green-800: #1e6f2c;
+  --ag-green-700: #2e7d32;
+  --ag-green-600: #388e3c;
+  --ag-green-500: #43a047;
+  --ag-green-100: #c8e6c9;
+  --ag-green-50: #e8f5e9;
+
+  /* Solar Amber Shades */
+  --ag-amber-900: #f57f17;
+  --ag-amber-800: #f9a825;
+  --ag-amber-700: #fbc02d;
+  --ag-amber-600: #fdd835;
+
+  /* Neutral Spectrum */
+  --ag-neutral-900: #0f172a;
+  --ag-neutral-800: #1f2937;
+  --ag-neutral-600: #475569;
+  --ag-neutral-400: #94a3b8;
+  --ag-neutral-200: #e2e8f0;
+  --ag-neutral-50: #f8fafc;
+
+  /* Surface Bases */
+  --bg-page: #eceff0;
+  --bg-alt: #f8f6f2;
+  --radius: 0.75rem;
+
+  /* Shadcn / HSL Tokens */
+  --background: 195 14% 93%;
+  --foreground: 240 10% 4%;
+  --primary: 152 82% 24%;
+  --primary-foreground: 0 0% 100%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 4%;
+  --border: 42 24% 87%;
+}
+
+/* Fluid Typography for 1080p, 2K & 4K Displays */
+html {
+  font-size: 16px;
+}
+
+@media (min-width: 1920px) {
+  html {
+    font-size: 16.5px;
+  }
+}
+
+@media (min-width: 2560px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 3840px) {
+  html {
+    font-size: 21px;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    background-color: #eceff0;
+    color: #09090b;
+    font-family: var(--font-onest), "Onest", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display,
+  .font-heading {
+    font-family: var(--font-poppins), "Poppins", system-ui, -apple-system, sans-serif;
+  }
+}
+
+::selection {
+  background: rgba(251, 192, 45, 0.65);
+  color: #09090b;
+}
+
+/* Subtle 3.5% Fractal Noise Overlay (never blocks pointer events) */
+.noise-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* Tactile Press Physics (scale 0.97) */
+button,
+[role="button"],
+input[type="submit"],
+input[type="button"],
+.btn-press {
+  transition:
+    transform 0.14s cubic-bezier(0, 0, 0.2, 1),
+    box-shadow 0.15s cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+
+button:active:not(:disabled),
+[role="button"]:active:not(:disabled),
+input[type="submit"]:active:not(:disabled),
+input[type="button"]:active:not(:disabled),
+.btn-press:active:not(:disabled) {
+  transform: scale(0.97) !important;
+}
+
+/* Success Confirmation Pulse */
+@keyframes button-confirm-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75);
+  }
+  25% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.35);
+  }
+  50% {
+    transform: scale(0.97);
+    box-shadow: 0 0 0 14px rgba(16, 185, 129, 0);
+  }
+  75% {
+    transform: scale(1.02);
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.15);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.animate-pulse-success {
+  animation: button-confirm-pulse 0.65s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+
+/* 30ms Staggered List Rows */
+@keyframes row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.stagger-rows > * {
+  animation: row-enter 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.stagger-rows > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-rows > *:nth-child(2) { animation-delay: 30ms; }
+.stagger-rows > *:nth-child(3) { animation-delay: 60ms; }
+.stagger-rows > *:nth-child(4) { animation-delay: 90ms; }
+.stagger-rows > *:nth-child(5) { animation-delay: 120ms; }
+.stagger-rows > *:nth-child(6) { animation-delay: 150ms; }
+.stagger-rows > *:nth-child(7) { animation-delay: 180ms; }
+.stagger-rows > *:nth-child(8) { animation-delay: 210ms; }
+.stagger-rows > *:nth-child(9) { animation-delay: 240ms; }
+.stagger-rows > *:nth-child(10) { animation-delay: 270ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .stagger-rows > *,
+  .animate-pulse-success {
+    animation: none !important;
+  }
+  button:active:not(:disabled),
+  .btn-press:active:not(:disabled) {
+    transform: none !important;
+  }
+}
+
+.subtle-dot-grid {
+  background-image: radial-gradient(rgba(24, 24, 27, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Custom sleek thin scrollbar (removes native browser arrow buttons) */
+.surya-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 35, 46, 0.22) transparent;
+}
+.surya-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.surya-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.surya-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(22, 35, 46, 0.2);
+  border-radius: 9999px;
+}
+.surya-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(22, 35, 46, 0.36);
+}
+.surya-scrollbar::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Isolate Leaflet stacking context cleanly below sticky headers & portaled modals */
+.leaflet-container {
+  z-index: 0 !important;
+  isolation: isolate;
+  font-family: var(--font-onest), "Onest", system-ui, sans-serif;
+}
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 10 !important;
+}
+
+/* Display Preferences: Table/Card Density & Reduced Motion Override */
+:root {
+  --mgmt-table-py: 0.75rem;
+}
+
+[data-density="compact"] {
+  --mgmt-table-py: 0.45rem;
+}
+
+[data-density="compact"] table td,
+[data-density="compact"] table th {
+  padding-top: var(--mgmt-table-py);
+  padding-bottom: var(--mgmt-table-py);
+}
+
+[data-reduced-motion="always"] *,
+[data-reduced-motion="always"] *::before,
+[data-reduced-motion="always"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
