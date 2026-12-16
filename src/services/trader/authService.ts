@@ -98,6 +98,7 @@ export const authService = {
       email: profile?.email ?? authData.user.email ?? trimmed,
       phone: profile?.phone ?? "",
       gstin: org?.gst_number ?? undefined,
+      orgType: (org?.type === "vendor" || profile?.role === "vendor") ? "vendor" : "trader",
       createdAt: authData.user.created_at,
       updatedAt: new Date().toISOString(),
     };
@@ -106,7 +107,7 @@ export const authService = {
       userId: user.id,
       email: user.email,
       name: user.contactPerson,
-      role: "trader",
+      role: (org?.type === "vendor" || profile?.role === "vendor") ? "vendor" : "trader",
       issuedAt: new Date().toISOString(),
     };
     writeJsonStorage(STORAGE_KEYS.SESSION, session);
@@ -220,6 +221,7 @@ export const authService = {
       email: profile?.email ?? authUser.email ?? "",
       phone: profile?.phone ?? "",
       gstin: org?.gst_number ?? undefined,
+      orgType: (org?.type === "vendor" || profile?.role === "vendor") ? "vendor" : "trader",
       createdAt: authUser.created_at,
       updatedAt: new Date().toISOString(),
     };
@@ -228,7 +230,7 @@ export const authService = {
       userId: user.id,
       email: user.email,
       name: user.contactPerson,
-      role: "trader",
+      role: (org?.type === "vendor" || profile?.role === "vendor") ? "vendor" : "trader",
       issuedAt: new Date().toISOString(),
     } satisfies AuthSession);
     setTraderSessionCookie(user.id);

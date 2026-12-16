@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { useRouter } from 'next/navigation';
 import { Wrench, CheckCircle2, PackageCheck, MapPin, Truck, Users, ExternalLink } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -26,6 +27,7 @@ interface ConsignmentRow {
 }
 
 export default function VendorDashboardPage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [sites, setSites] = useState<SiteRow[]>([]);
@@ -155,9 +157,21 @@ export default function VendorDashboardPage() {
           <h1 className="text-2xl font-bold text-slate-900">Vendor Operations Portal</h1>
           <p className="text-sm text-slate-500">Incoming deliveries, installation allocation, evidence review, and team oversight</p>
         </div>
-        <button onClick={() => void loadData()} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">
-          Refresh
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => void loadData()} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">
+            Refresh
+          </button>
+          <button
+            onClick={async () => {
+              const sb = createClient();
+              await sb.auth.signOut();
+              router.replace("/login");
+            }}
+            className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium"
+          >
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {loading ? (

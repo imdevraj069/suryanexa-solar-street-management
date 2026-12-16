@@ -77,10 +77,11 @@ function LoginFormContent() {
       setPulseSuccess(true);
       toast.success(`Welcome back, ${user.contactPerson}`);
       const nextRoute = searchParams.get("next");
+      const defaultDash = user.orgType === "vendor" ? "/vendor/dashboard" : "/trader/dashboard";
       const target =
-        nextRoute && nextRoute.startsWith("/trader")
+        nextRoute && (nextRoute.startsWith("/trader") || nextRoute.startsWith("/vendor"))
           ? nextRoute
-          : "/trader/dashboard";
+          : defaultDash;
       window.setTimeout(() => {
         router.replace(target);
         router.refresh();
@@ -95,7 +96,7 @@ function LoginFormContent() {
 
   return (
     <AuthLayout
-      title="Trader Sign In"
+      title="Partner Sign In"
       subtitle="Sign in with your registered email or +91 mobile number."
       footer={
         <p className="font-sans text-xs sm:text-sm text-zinc-700">

@@ -1,6 +1,7 @@
 export type TraderRole = "trader";
 export type StaffRole = "admin" | "poc" | "viewer";
-export type AppRole = TraderRole | StaffRole;
+export type VendorRole = "vendor";
+export type AppRole = TraderRole | VendorRole | StaffRole;
 
 export interface User {
   id: string;
@@ -11,6 +12,7 @@ export interface User {
   gstin?: string;
   yardCity?: string;
   yardAddress?: string;
+  orgType?: "trader" | "vendor";
   createdAt: string;
   updatedAt: string;
 }

@@ -24,6 +24,7 @@ export type PermissionAction =
   | "dev:simulator";
 
 const ROLE_CAPABILITIES: Record<AppRole, ReadonlySet<PermissionAction>> = {
+  vendor: new Set<PermissionAction>([]),
   trader: new Set<PermissionAction>(["trader:manage_consignment"]),
   viewer: new Set<PermissionAction>(["management:view", "prefs.edit.self"]),
   poc: new Set<PermissionAction>([
