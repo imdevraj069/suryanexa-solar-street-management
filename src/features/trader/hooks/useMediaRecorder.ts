@@ -160,15 +160,30 @@ export function useMediaRecorder() {
     [clearTimer, facingMode, stopStream]
   );
 
+  const finalizeStopRef = useRef<(() => void) | null>(null);
+
   const stopRecording = useCallback(() => {
     clearTimer();
     const rec = recorderRef.current;
     if (rec && rec.state !== "inactive") {
       try {
+        if (typeof rec.requestData === "function") {
+          rec.requestData();
+        }
+      } catch {
+        // ignore
+      }
+      try {
         rec.stop();
       } catch {
         // ignore
       }
+      // Safety fallback if browser MediaRecorder.onstop fails to fire
+      window.setTimeout(() => {
+        finalizeStopRef.current?.();
+      }, 400);
+    } else {
+      finalizeStopRef.current?.();
     }
   }, [clearTimer]);
 
@@ -209,7 +224,10 @@ export function useMediaRecorder() {
         setStatus("error");
       };
 
-      recorder.onstop = () => {
+      let finalized = false;
+      const finalizeRecording = () => {
+        if (finalized) return;
+        finalized = true;
         clearTimer();
         const finalElapsed = Math.max(
           1,
@@ -225,6 +243,9 @@ export function useMediaRecorder() {
         stopStream();
         setStatus("recorded");
       };
+      finalizeStopRef.current = finalizeRecording;
+
+      recorder.onstop = finalizeRecording;
 
       startedAtMsRef.current = Date.now();
       recorder.start(500);
