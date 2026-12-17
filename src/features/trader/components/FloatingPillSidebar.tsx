@@ -7,8 +7,11 @@ import { motion } from "framer-motion";
 import {
   ClipboardList,
   LayoutDashboard,
+  PackageCheck,
   PlusCircle,
   Settings,
+  Truck,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { EASE_OUT } from "@/lib/constants";
@@ -22,6 +25,9 @@ export interface TraderNavItem {
 export const PRIMARY_TRADER_NAV: TraderNavItem[] = [
   { label: "Dashboard", href: "/trader/dashboard", icon: LayoutDashboard },
   { label: "Consignments", href: "/trader/consignments", icon: ClipboardList },
+  { label: "Loading Tasks", href: "/trader/loading", icon: PackageCheck },
+  { label: "Drivers & Trips", href: "/trader/drivers", icon: Truck },
+  { label: "Team & Projects", href: "/trader/team", icon: Users },
   {
     label: "New Consignment",
     href: "/trader/consignments/new",

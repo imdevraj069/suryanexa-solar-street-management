@@ -216,6 +216,12 @@ export default function VendorDashboardPage() {
           <p className="text-sm text-slate-500">Incoming deliveries, item-wise reconciliation, installation allocation &amp; evidence review</p>
         </div>
         <div className="flex gap-2">
+          <button onClick={() => router.push('/vendor/warehouse')} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700">
+            Warehouse &amp; Clusters
+          </button>
+          <button onClick={() => router.push('/vendor/installations')} className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700">
+            Dynamic Installations
+          </button>
           <button onClick={() => void loadData()} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">
             Refresh
           </button>

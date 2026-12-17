@@ -120,6 +120,9 @@ export async function submitTraderConsignmentStrict(
     .eq("trader_org_id", member.organization_id)
     .eq("status", "active");
 
+  if (draft.supplyPackageId && /^[0-9a-f-]{36}$/i.test(draft.supplyPackageId)) {
+    pkgQuery = pkgQuery.eq("id", draft.supplyPackageId);
+  }
   if (draft.projectId && /^[0-9a-f-]{36}$/i.test(draft.projectId)) {
     pkgQuery = pkgQuery.eq("project_id", draft.projectId);
   }
@@ -150,6 +153,7 @@ export async function submitTraderConsignmentStrict(
         eway_bill_no: draft.ewayBill?.ewayBillNumber || null,
         eway_bill_drive_id: draft.ewayBill?.fileAssetId || null,
         loading_video_drive_id: draft.loadingProof?.videoAssetId || null,
+        project_manager_id: draft.projectManagerId || null,
         status: "submitted",
       })
       .eq("id", consignmentId);
@@ -164,6 +168,7 @@ export async function submitTraderConsignmentStrict(
         eway_bill_no: draft.ewayBill?.ewayBillNumber || null,
         eway_bill_drive_id: draft.ewayBill?.fileAssetId || null,
         loading_video_drive_id: draft.loadingProof?.videoAssetId || null,
+        project_manager_id: draft.projectManagerId || null,
         status: "submitted",
       })
       .select("id")

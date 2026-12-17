@@ -36,12 +36,31 @@ function NewConsignmentWizardContent() {
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [submittedId, setSubmittedId] = useState<string | null>(null);
+  const [supplyPackages, setSupplyPackages] = useState<
+    Array<{ id: string; project_id: string; projects: { id: string; name: string; code: string } | null }>
+  >([]);
+  const [managers, setManagers] = useState<
+    Array<{ user_id: string; org_role: string; profiles: { full_name: string | null; email: string | null } | null }>
+  >([]);
 
   useEffect(() => {
     let active = true;
     authService.getCurrentUser().then((u) => {
       if (active) setUser(u);
     });
+    fetch("/api/trader/team", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!active || !json) return;
+        setSupplyPackages(json.supplyPackages ?? []);
+        setManagers(
+          (json.members ?? []).filter(
+            (m: { status: string; org_role: string }) =>
+              m.status === "active" && (m.org_role === "manager" || m.org_role === "owner")
+          )
+        );
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -243,6 +262,52 @@ function NewConsignmentWizardContent() {
             >
               Resume Draft
             </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Project, Supply Package & Project Manager Selector */}
+      {supplyPackages.length > 0 && (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-xs grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block font-sans text-xs font-semibold text-zinc-700">
+              Target Project &amp; Supply Package {supplyPackages.length > 1 ? "*" : ""}
+            </label>
+            <select
+              value={draft.supplyPackageId || (supplyPackages.length === 1 ? supplyPackages[0].id : "")}
+              onChange={(e) => {
+                const chosen = supplyPackages.find((p) => p.id === e.target.value);
+                updateDraft({
+                  supplyPackageId: chosen?.id,
+                  projectId: chosen?.project_id,
+                });
+              }}
+              className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            >
+              {supplyPackages.length > 1 && <option value="">Select target project...</option>}
+              {supplyPackages.map((pkg) => (
+                <option key={pkg.id} value={pkg.id}>
+                  {pkg.projects?.name || pkg.project_id} ({pkg.projects?.code || "PKG"})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block font-sans text-xs font-semibold text-zinc-700">
+              Assigned Project Manager (PM Delegation)
+            </label>
+            <select
+              value={draft.projectManagerId || ""}
+              onChange={(e) => updateDraft({ projectManagerId: e.target.value || undefined })}
+              className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            >
+              <option value="">Assign later / Trader Owner handles</option>
+              {managers.map((m) => (
+                <option key={m.user_id} value={m.user_id}>
+                  {m.profiles?.full_name || m.profiles?.email || m.user_id} ({m.org_role})
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       )}

@@ -227,6 +227,7 @@ export interface ConsignmentDraft {
   traderId: string;
   projectId?: string;
   supplyPackageId?: string;
+  projectManagerId?: string;
   currentStep: number; // 1..6
   maxReachedStep: number; // 1..6
   items: ConsignmentItem[];

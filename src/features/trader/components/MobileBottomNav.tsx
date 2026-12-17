@@ -15,6 +15,9 @@ import {
 const MOBILE_SHORT_LABELS: Record<string, string> = {
   "/trader/dashboard": "Dashboard",
   "/trader/consignments": "Consignments",
+  "/trader/loading": "Loading",
+  "/trader/drivers": "Drivers",
+  "/trader/team": "Team",
   "/trader/consignments/new": "New",
   "/trader/profile": "Settings",
 };
