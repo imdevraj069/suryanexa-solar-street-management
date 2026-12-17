@@ -1,12 +1,6 @@
 import type { AuditLogEntry } from "@/types";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import { requireStaffPermission, requireStaffSession } from "../shared/authShared";
-import {
-  isBrowser,
-  readJsonStorage,
-  simulateLatency,
-  STORAGE_KEYS,
-} from "../shared/localStore";
-import { ensureManagementSeeded } from "./seedData";
 
 export interface AuditFilterOptions {
   actor?: string;
@@ -16,46 +10,64 @@ export interface AuditFilterOptions {
   toDate?: string;
 }
 
+function mapAuditRow(r: Record<string, unknown>): AuditLogEntry {
+  const meta = (r.metadata as Record<string, unknown>) || {};
+  return {
+    id: r.id as string,
+    actorId: (r.actor_id as string) || "",
+    actorName: (meta.actor_name as string) || (r.actor_id as string) || "System",
+    actorRole: "admin",
+    action: (r.action as string) || "",
+    entityType: (r.entity_type as AuditLogEntry["entityType"]) || "CONSIGNMENT",
+    entityId: (r.entity_id as string) || "",
+    summary: (meta.reason as string) || `${r.action} on ${r.entity_type}`,
+    timestamp: (r.created_at as string) || new Date().toISOString(),
+  };
+}
+
 export const auditService = {
   async list(filters: AuditFilterOptions = {}): Promise<AuditLogEntry[]> {
-    await simulateLatency(280, 480);
-    if (!isBrowser()) return [];
     requireStaffPermission("audit:view");
-    ensureManagementSeeded();
+    const supabase = createSupabaseClient();
+    let query = supabase
+      .from("audit_logs")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(200);
 
-    let logs = readJsonStorage<AuditLogEntry[]>(STORAGE_KEYS.AUDIT_LOG, []);
+    if (filters.entityType && filters.entityType !== "ALL") {
+      query = query.eq("entity_type", filters.entityType);
+    }
+    if (filters.fromDate) {
+      query = query.gte("created_at", filters.fromDate);
+    }
+    if (filters.toDate) {
+      query = query.lte("created_at", `${filters.toDate}T23:59:59Z`);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(`Failed to load audit logs: ${error.message}`);
+
+    let logs = (data ?? []).map((r) => mapAuditRow(r as Record<string, unknown>));
     if (filters.actor?.trim()) {
       const q = filters.actor.trim().toLowerCase();
-      logs = logs.filter(
-        (l) =>
-          l.actorName.toLowerCase().includes(q) ||
-          l.actorId.toLowerCase().includes(q)
-      );
-    }
-    if (filters.entityType && filters.entityType !== "ALL") {
-      logs = logs.filter((l) => l.entityType === filters.entityType);
+      logs = logs.filter((l) => l.actorId.toLowerCase().includes(q) || l.actorName.toLowerCase().includes(q));
     }
     if (filters.action && filters.action !== "ALL") {
       logs = logs.filter((l) => l.action.includes(filters.action!));
     }
-    if (filters.fromDate) {
-      logs = logs.filter((l) => l.timestamp.slice(0, 10) >= filters.fromDate!);
-    }
-    if (filters.toDate) {
-      logs = logs.filter((l) => l.timestamp.slice(0, 10) <= filters.toDate!);
-    }
-
-    return logs.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    return logs;
   },
 
   async listByEntity(entityId: string): Promise<AuditLogEntry[]> {
-    await simulateLatency(220, 380);
-    if (!isBrowser()) return [];
     requireStaffSession();
-    ensureManagementSeeded();
-    const logs = readJsonStorage<AuditLogEntry[]>(STORAGE_KEYS.AUDIT_LOG, []);
-    return logs
-      .filter((l) => l.entityId === entityId)
-      .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    const supabase = createSupabaseClient();
+    const { data, error } = await supabase
+      .from("audit_logs")
+      .select("*")
+      .eq("entity_id", entityId)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(`Failed to load entity audit logs: ${error.message}`);
+    return (data ?? []).map((r) => mapAuditRow(r as Record<string, unknown>));
   },
 };

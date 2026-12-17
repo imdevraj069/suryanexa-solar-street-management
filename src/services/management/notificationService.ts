@@ -1,68 +1,69 @@
 import type { AppNotification } from "@/types";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import { requireStaffSession } from "../shared/authShared";
-import {
-  emitAppSyncEvent,
-  isBrowser,
-  readJsonStorage,
-  simulateLatency,
-  STORAGE_KEYS,
-  writeJsonStorage,
-} from "../shared/localStore";
-import { ensureManagementSeeded } from "./seedData";
+
+function mapNotification(r: Record<string, unknown>): AppNotification {
+  return {
+    id: r.id as string,
+    audience: "MANAGEMENT",
+    severity: "info",
+    title: (r.title as string) || "",
+    message: (r.body as string) || "",
+    read: Boolean(r.read_at),
+    createdAt: (r.created_at as string) || new Date().toISOString(),
+  };
+}
 
 export const notificationService = {
   async list(): Promise<AppNotification[]> {
-    await simulateLatency(220, 420);
-    if (!isBrowser()) return [];
     requireStaffSession();
-    ensureManagementSeeded();
-    const all = readJsonStorage<AppNotification[]>(
-      STORAGE_KEYS.NOTIFICATIONS,
-      []
-    );
-    return all
-      .filter((n) => n.audience === "MANAGEMENT")
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const supabase = createSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return [];
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) throw new Error(`Failed to load notifications: ${error.message}`);
+    return (data ?? []).map((r) => mapNotification(r as Record<string, unknown>));
   },
 
   async getUnreadCount(): Promise<number> {
-    if (!isBrowser()) return 0;
     requireStaffSession();
-    ensureManagementSeeded();
-    const all = readJsonStorage<AppNotification[]>(
-      STORAGE_KEYS.NOTIFICATIONS,
-      []
-    );
-    return all.filter((n) => n.audience === "MANAGEMENT" && !n.read).length;
+    const supabase = createSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return 0;
+    const { count, error } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .is("read_at", null);
+    if (error) throw new Error(`Failed to count unread notifications: ${error.message}`);
+    return count ?? 0;
   },
 
   async markRead(notificationId: string): Promise<void> {
-    await simulateLatency(180, 320);
-    if (!isBrowser()) return;
     requireStaffSession();
-    const all = readJsonStorage<AppNotification[]>(
-      STORAGE_KEYS.NOTIFICATIONS,
-      []
-    );
-    const next = all.map((n) =>
-      n.id === notificationId ? { ...n, read: true } : n
-    );
-    writeJsonStorage(STORAGE_KEYS.NOTIFICATIONS, next);
-    emitAppSyncEvent("suryanexa:notifications-updated");
+    const supabase = createSupabaseClient();
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", notificationId);
+    if (error) throw new Error(error.message);
   },
 
   async markAllRead(): Promise<void> {
-    await simulateLatency(220, 380);
-    if (!isBrowser()) return;
     requireStaffSession();
-    const all = readJsonStorage<AppNotification[]>(
-      STORAGE_KEYS.NOTIFICATIONS,
-      []
-    );
-    const next = all.map((n) =>
-      n.audience === "MANAGEMENT" ? { ...n, read: true } : n
-    );
-    writeJsonStorage(STORAGE_KEYS.NOTIFICATIONS, next);
-    emitAppSyncEvent("suryanexa:notifications-updated");
+    const supabase = createSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    const { error } = await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", user.id)
+      .is("read_at", null);
+    if (error) throw new Error(error.message);
   },
 };
