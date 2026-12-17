@@ -1,4 +1,4 @@
-import { submitReceiptInSupabase } from "@/lib/supabase/syncBridge";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import type {
   Alert,
   Discrepancy,
@@ -347,16 +347,21 @@ export const receiptService = {
 
     emitAppSyncEvent("suryanexa:trips-updated");
     emitAppSyncEvent("suryanexa:alerts-updated");
-    await submitReceiptInSupabase(
-      input.consignmentId,
-      input.items.map((l) => ({
-        consignment_item_id: l.productId,
-        received_qty: l.receivedQuantity,
-        damage_qty: l.damagedQuantity || 0,
-      })),
-      input.otpVerified ? "OTP Verified" : "Submitted via Management Hub",
-      `receipt-${input.consignmentId}-${Date.now()}`
-    );
+    const supabase = createSupabaseClient();
+    const { data: cRow } = await supabase.from("consignments").select("id").eq("consignment_number", input.consignmentId).maybeSingle();
+    if (cRow?.id) {
+      const { error: rpcErr } = await supabase.rpc("submit_delivery_receipt", {
+        p_consignment_id: cRow.id,
+        p_items: input.items.map((l) => ({
+          consignment_item_id: l.productId,
+          received_qty: l.receivedQuantity,
+          damage_qty: l.damagedQuantity || 0,
+        })),
+        p_notes: input.otpVerified ? "OTP Verified" : "Submitted via Management Hub",
+        p_idempotency_key: `receipt-${cRow.id}-${Date.now()}`,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+    }
     return { receipt, discrepancy: disc };
   },
 };

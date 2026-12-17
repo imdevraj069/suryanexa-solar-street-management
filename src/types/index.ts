@@ -225,6 +225,8 @@ export interface Consignment {
 export interface ConsignmentDraft {
   id: string; // Temporary draft id like DRAFT-xxxxx
   traderId: string;
+  projectId?: string;
+  supplyPackageId?: string;
   currentStep: number; // 1..6
   maxReachedStep: number; // 1..6
   items: ConsignmentItem[];

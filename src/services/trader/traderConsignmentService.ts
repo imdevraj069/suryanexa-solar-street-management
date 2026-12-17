@@ -1,4 +1,4 @@
-import { fetchConsignmentsFromSupabase, syncConsignmentSubmitToSupabase } from "@/lib/supabase/syncBridge";
+import { getTraderConsignmentById, listTraderConsignments, submitTraderConsignmentStrict } from "@/lib/supabase/supabaseRepo";
 import type {
   Consignment,
   ConsignmentDraft,
@@ -581,20 +581,13 @@ export const traderConsignmentService = {
   async list(traderId: string): Promise<Consignment[]> {
     if (!isBrowser()) return [];
     requireTraderSession();
-    const live = await fetchConsignmentsFromSupabase(traderId);
-    if (live && live.length > 0) return live;
-    const all = ensureDemoConsignmentsSeeded(traderId);
-    return all
-      .filter((c) => c.traderId === traderId)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return listTraderConsignments(traderId);
   },
 
   async get(traderId: string, id: string): Promise<Consignment | null> {
-    await simulateLatency(260, 500);
     if (!isBrowser()) return null;
     requireTraderSession();
-    const all = ensureDemoConsignmentsSeeded(traderId);
-    return all.find((c) => c.traderId === traderId && c.id === id) || null;
+    return getTraderConsignmentById(id, traderId);
   },
 
   async loadDraft(
@@ -760,133 +753,26 @@ export const traderConsignmentService = {
   async submit(
     traderId: string,
     draft: ConsignmentDraft,
-    actorName = "Trader"
+    _actorName = "Trader"
   ): Promise<Consignment> {
-    await simulateLatency(500, 800);
     if (!isBrowser()) {
       throw new Error("Submission requires a browser session.");
     }
-    const session = requireTraderSession();
-    const all = ensureDemoConsignmentsSeeded(traderId);
-    const existingRecord = all.find(
-      (c) => c.traderId === traderId && c.id === draft.id
-    );
-
-    if (existingRecord && existingRecord.status === "RESUBMISSION_REQUESTED") {
-      const updated = executeStateTransition({
-        consignmentId: existingRecord.id,
-        toStatus: "LOADED_PENDING_VERIFICATION",
-        session,
-        actorName,
-        note: "Updated & resubmitted by trader for verification",
-        patch: {
-          currentStep: 6,
-          items: draft.items,
-          ewayBill: draft.ewayBill,
-          driver: draft.driver,
-          vehicle: draft.vehicle,
-          loadingProof: draft.loadingProof,
-          declarationAccepted: true,
-          submittedAt: new Date().toISOString(),
-        },
-      });
-      pushAppNotification({
-        audience: "MANAGEMENT",
-        severity: "info",
-        title: `Consignment ${updated.id} resubmitted`,
-        message: `${updated.traderBusinessName || actorName} uploaded updated dispatch proof for review.`,
-        linkHref: `/management/verification/${updated.id}`,
-      });
-      await syncConsignmentSubmitToSupabase(draft, updated.id);
-      return updated;
-    }
-
+    requireTraderSession();
     const officialId = draft.id.startsWith("NX-C-")
       ? draft.id
-      : getNextCounterId(all);
-    const now = new Date().toISOString();
-    const traderUser = ensureSeededTraders().find((u) => u.id === traderId);
+      : `NX-C-${Date.now().toString(36).toUpperCase()}`;
 
-    const submitted: Consignment = {
-      id: officialId,
-      traderId,
-      traderBusinessName: traderUser?.businessName || actorName,
-      poNumber:
-        existingRecord?.poNumber ||
-        `PO-UPEDA-2026-${String(Math.floor(850 + Math.random() * 140))}`,
-      projectId: existingRecord?.projectId || "proj-up-east",
-      status: "LOADED_PENDING_VERIFICATION",
-      currentStep: 6,
-      items: draft.items,
-      ewayBill: draft.ewayBill,
-      driver: draft.driver,
-      vehicle: draft.vehicle,
-      loadingProof: draft.loadingProof,
-      declarationAccepted: true,
-      timeline: [
-        {
-          status: "DRAFT",
-          timestamp: draft.createdAt || now,
-          actor: actorName,
-          actorRole: "trader",
-          note: "Consignment draft created",
-        },
-        {
-          status: "LOADED",
-          timestamp: draft.loadingProof?.recordedAt || now,
-          actor: actorName,
-          actorRole: "trader",
-          note: "Vehicle loaded & loading video captured",
-        },
-        {
-          status: "LOADED_PENDING_VERIFICATION",
-          timestamp: now,
-          actor: actorName,
-          actorRole: "trader",
-          actorId: traderId,
-          note: "Submitted for Surya Sangam verification",
-        },
-      ],
-      createdAt: draft.createdAt || now,
-      updatedAt: now,
-      submittedAt: now,
-    };
+    const submitted = await submitTraderConsignmentStrict(draft, officialId);
 
-    const withoutOldDraft = all.filter(
-      (c) => !(c.traderId === traderId && c.id === draft.id)
-    );
-    writeJsonStorage(STORAGE_KEYS.CONSIGNMENTS, [submitted, ...withoutOldDraft]);
-    emitAppSyncEvent("suryanexa:consignments-updated");
-
-    appendAuditEntry({
-      actorId: traderId,
-      actorName,
-      actorRole: "trader",
-      action: "CONSIGNMENT_SUBMITTED",
-      entityType: "CONSIGNMENT",
-      entityId: submitted.id,
-      summary: `${submitted.id} submitted by ${submitted.traderBusinessName} for Surya Sangam verification`,
-    });
-
-    pushAppNotification({
-      audience: "MANAGEMENT",
-      severity: "info",
-      title: `New verification request: ${submitted.id}`,
-      message: `${submitted.traderBusinessName || actorName} submitted ${submitted.items.length} line items (${submitted.vehicle?.registrationNumber || "Vehicle pending"}).`,
-      linkHref: `/management/verification/${submitted.id}`,
-    });
-
-    const activeMap = readJsonStorage<ActiveDraftMap>(
-      STORAGE_KEYS.ACTIVE_DRAFT,
-      {}
-    );
+    // Clear ephemeral UI draft only after authoritative Supabase write succeeds
+    const activeMap = readJsonStorage<ActiveDraftMap>(STORAGE_KEYS.ACTIVE_DRAFT, {});
     if (activeMap[traderId] === draft.id) {
       const nextActive = { ...activeMap };
       delete nextActive[traderId];
       writeJsonStorage(STORAGE_KEYS.ACTIVE_DRAFT, nextActive);
     }
-
-    await syncConsignmentSubmitToSupabase(draft, submitted.id);
+    emitAppSyncEvent("suryanexa:consignments-updated");
     return submitted;
   },
 

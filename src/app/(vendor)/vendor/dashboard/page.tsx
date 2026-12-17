@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { createClient } from '@/lib/supabase/client';
 import { useRouter } from 'next/navigation';
-import { Wrench, CheckCircle2, PackageCheck, MapPin, Truck, Users, ExternalLink } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { Wrench, CheckCircle2, PackageCheck, MapPin, Truck, Users, ExternalLink, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ProjectRow { id: string; name: string; code: string; }
@@ -18,12 +18,22 @@ interface TaskRow {
   assigned_to: string | null;
   installation_evidence?: { id: string; drive_file_id: string | null; remarks: string | null }[];
 }
+interface ConsignmentItemRow { id: string; item_name: string; requested_qty: number; loaded_qty: number | null; }
 interface ConsignmentRow {
   id: string;
   consignment_number: string;
   vehicle_number: string | null;
   status: string;
-  consignment_items?: { id: string; item_name: string; requested_qty: number; loaded_qty: number | null }[];
+  consignment_items?: ConsignmentItemRow[];
+}
+interface DiscrepancyRow {
+  id: string;
+  item_name: string;
+  expected_qty: number;
+  received_qty: number;
+  shortage_qty: number;
+  damage_qty: number;
+  status: string;
 }
 
 export default function VendorDashboardPage() {
@@ -34,10 +44,17 @@ export default function VendorDashboardPage() {
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [consignments, setConsignments] = useState<ConsignmentRow[]>([]);
+  const [discrepancies, setDiscrepancies] = useState<DiscrepancyRow[]>([]);
   const [selectedSite, setSelectedSite] = useState('');
   const [selectedInstaller, setSelectedInstaller] = useState('');
   const [stageName, setStageName] = useState('Foundation Excavation');
   const [poleSeq, setPoleSeq] = useState(1);
+
+  // Item-wise receipt modal state (no silent 1-click auto-fill)
+  const [receiptTarget, setReceiptTarget] = useState<ConsignmentRow | null>(null);
+  const [receiptQtyMap, setReceiptQtyMap] = useState<Record<string, { received: number; damaged: number }>>({});
+  const [receiptNotes, setReceiptNotes] = useState('');
+  const [submittingReceipt, setSubmittingReceipt] = useState(false);
 
   async function loadData() {
     setLoading(true);
@@ -95,7 +112,18 @@ export default function VendorDashboardPage() {
           .select('id, consignment_number, vehicle_number, status, consignment_items(id, item_name, requested_qty, loaded_qty)')
           .in('supply_package_id', pkgIds)
           .order('created_at', { ascending: false });
-        setConsignments((consRows as unknown as ConsignmentRow[]) ?? []);
+        const cList = (consRows as unknown as ConsignmentRow[]) ?? [];
+        setConsignments(cList);
+
+        const cIds = cList.map((c) => c.id);
+        if (cIds.length > 0) {
+          const { data: discRows } = await supabase
+            .from('discrepancies')
+            .select('id, item_name, expected_qty, received_qty, shortage_qty, damage_qty, status')
+            .in('consignment_id', cIds)
+            .order('created_at', { ascending: false });
+          setDiscrepancies((discRows as unknown as DiscrepancyRow[]) ?? []);
+        }
       }
     }
     setLoading(false);
@@ -104,6 +132,54 @@ export default function VendorDashboardPage() {
   useEffect(() => {
     void loadData();
   }, []);
+
+  function openReceiptModal(c: ConsignmentRow) {
+    const initial: Record<string, { received: number; damaged: number }> = {};
+    for (const it of c.consignment_items ?? []) {
+      initial[it.id] = { received: 0, damaged: 0 };
+    }
+    setReceiptQtyMap(initial);
+    setReceiptNotes('');
+    setReceiptTarget(c);
+  }
+
+  async function submitItemWiseReceipt() {
+    if (!receiptTarget) return;
+    const items = receiptTarget.consignment_items ?? [];
+    if (items.length === 0) {
+      toast.error('Consignment has no line items to reconcile.');
+      return;
+    }
+    for (const it of items) {
+      const entry = receiptQtyMap[it.id];
+      if (!entry || entry.received < 0 || entry.damaged < 0) {
+        toast.error(`Enter valid non-negative quantities for ${it.item_name}`);
+        return;
+      }
+    }
+
+    setSubmittingReceipt(true);
+    const supabase = createClient();
+    const { error } = await supabase.rpc('submit_delivery_receipt', {
+      p_consignment_id: receiptTarget.id,
+      p_items: items.map((it) => ({
+        consignment_item_id: it.id,
+        received_qty: receiptQtyMap[it.id].received,
+        damage_qty: receiptQtyMap[it.id].damaged,
+      })),
+      p_notes: receiptNotes.trim() || 'Physical unloading receipt submitted by Vendor',
+      p_idempotency_key: `vendor-receipt-${receiptTarget.id}-${Date.now()}`,
+    });
+    setSubmittingReceipt(false);
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(`Delivery receipt submitted for ${receiptTarget.consignment_number}`);
+    setReceiptTarget(null);
+    void loadData();
+  }
 
   async function assignTask() {
     if (!selectedSite) { toast.error('Select an approved site first'); return; }
@@ -132,30 +208,12 @@ export default function VendorDashboardPage() {
     void loadData();
   }
 
-  async function confirmReceipt(c: ConsignmentRow) {
-    const supabase = createClient();
-    const items = (c.consignment_items ?? []).map((it) => ({
-      consignment_item_id: it.id,
-      received_qty: it.loaded_qty ?? it.requested_qty,
-      damage_qty: 0,
-    }));
-    const { error } = await supabase.rpc('submit_delivery_receipt', {
-      p_consignment_id: c.id,
-      p_items: items,
-      p_notes: 'Confirmed via Vendor Portal',
-      p_idempotency_key: `vendor-receipt-${c.id}`,
-    });
-    if (error) { toast.error(error.message); return; }
-    toast.success(`Delivery receipt submitted for ${c.consignment_number}`);
-    void loadData();
-  }
-
   return (
     <div className="min-h-screen bg-slate-50 p-6 md:p-10 space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Vendor Operations Portal</h1>
-          <p className="text-sm text-slate-500">Incoming deliveries, installation allocation, evidence review, and team oversight</p>
+          <p className="text-sm text-slate-500">Incoming deliveries, item-wise reconciliation, installation allocation &amp; evidence review</p>
         </div>
         <div className="flex gap-2">
           <button onClick={() => void loadData()} className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">
@@ -165,7 +223,7 @@ export default function VendorDashboardPage() {
             onClick={async () => {
               const sb = createClient();
               await sb.auth.signOut();
-              router.replace("/login");
+              router.replace('/login');
             }}
             className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-sm font-medium"
           >
@@ -198,7 +256,7 @@ export default function VendorDashboardPage() {
           </div>
 
           <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
-            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Incoming Consignments & Delivery Receipts</h2>
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><PackageCheck className="w-4 h-4" /> Incoming Consignments &amp; Item-Wise Delivery Receipts</h2>
             {consignments.length === 0 ? (
               <p className="text-sm text-slate-500">No incoming consignments assigned yet.</p>
             ) : (
@@ -210,8 +268,8 @@ export default function VendorDashboardPage() {
                       <span className="text-slate-500 ml-2">Vehicle: {c.vehicle_number || 'Pending'} · Status: {c.status}</span>
                     </div>
                     {['cleared', 'in_transit'].includes(c.status) && (
-                      <button onClick={() => void confirmReceipt(c)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">
-                        Confirm Delivery Receipt
+                      <button onClick={() => openReceiptModal(c)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">
+                        Inspect &amp; Record Receipt
                       </button>
                     )}
                   </div>
@@ -219,6 +277,20 @@ export default function VendorDashboardPage() {
               </div>
             )}
           </div>
+
+          {discrepancies.length > 0 && (
+            <div className="bg-white p-6 rounded-xl border border-amber-200 space-y-3">
+              <h2 className="font-semibold text-amber-900 flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> Open Discrepancies ({discrepancies.length})</h2>
+              <div className="divide-y divide-slate-100 text-sm">
+                {discrepancies.map((d) => (
+                  <div key={d.id} className="py-2 flex flex-wrap justify-between gap-2">
+                    <span className="font-medium text-slate-900">{d.item_name}</span>
+                    <span className="text-slate-600">Expected {d.expected_qty} · Received {d.received_qty} · Shortage {d.shortage_qty} · Damaged {d.damage_qty} · <b>{d.status}</b></span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
             <h2 className="font-semibold text-slate-900 flex items-center gap-2"><Wrench className="w-4 h-4" /> Assign Installation Task</h2>
@@ -250,7 +322,7 @@ export default function VendorDashboardPage() {
           </div>
 
           <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
-            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Installation Tasks & Evidence Review</h2>
+            <h2 className="font-semibold text-slate-900 flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Installation Tasks &amp; Evidence Review</h2>
             {tasks.length === 0 ? (
               <p className="text-sm text-slate-500">No installation tasks yet.</p>
             ) : (
@@ -283,6 +355,57 @@ export default function VendorDashboardPage() {
             )}
           </div>
         </>
+      )}
+
+      {receiptTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Record Physical Delivery Receipt · {receiptTarget.consignment_number}</h3>
+            <p className="text-xs text-slate-500">Enter actual physically counted received and damaged quantities for each item.</p>
+            <div className="space-y-3 max-h-64 overflow-y-auto">
+              {(receiptTarget.consignment_items ?? []).map((it) => (
+                <div key={it.id} className="p-3 rounded-lg border border-slate-200 space-y-2">
+                  <div className="text-sm font-semibold text-slate-900">{it.item_name} <span className="text-xs font-normal text-slate-500">(Expected: {it.loaded_qty || it.requested_qty})</span></div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs text-slate-600">
+                      Received Qty
+                      <input
+                        type="number"
+                        min={0}
+                        value={receiptQtyMap[it.id]?.received ?? 0}
+                        onChange={(e) => setReceiptQtyMap((prev) => ({ ...prev, [it.id]: { ...prev[it.id], received: Math.max(0, Number(e.target.value)) } }))}
+                        className="mt-1 w-full border rounded px-2 py-1 text-sm"
+                      />
+                    </label>
+                    <label className="text-xs text-slate-600">
+                      Damaged Qty
+                      <input
+                        type="number"
+                        min={0}
+                        value={receiptQtyMap[it.id]?.damaged ?? 0}
+                        onChange={(e) => setReceiptQtyMap((prev) => ({ ...prev, [it.id]: { ...prev[it.id], damaged: Math.max(0, Number(e.target.value)) } }))}
+                        className="mt-1 w-full border rounded px-2 py-1 text-sm"
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <textarea
+              value={receiptNotes}
+              onChange={(e) => setReceiptNotes(e.target.value)}
+              placeholder="Unloading remarks / discrepancy notes..."
+              rows={2}
+              className="w-full border rounded-lg px-3 py-2 text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setReceiptTarget(null)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+              <button disabled={submittingReceipt} onClick={() => void submitItemWiseReceipt()} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium">
+                {submittingReceipt ? 'Submitting...' : 'Submit Physical Receipt'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

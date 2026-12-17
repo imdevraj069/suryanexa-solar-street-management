@@ -1,4 +1,4 @@
-import { approveDispatchInSupabase } from "@/lib/supabase/syncBridge";
+import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 import type {
   Checkpoint,
   Consignment,
@@ -555,7 +555,17 @@ export const verificationService = {
       linkHref: `/trader/consignments/${updated.id}`,
     });
 
-    await approveDispatchInSupabase(consignmentId);
+    const supabase = createSupabaseClient();
+    const { data: cRow } = await supabase.from("consignments").select("id, driver_id, vehicle_number").eq("consignment_number", consignmentId).maybeSingle();
+    if (cRow?.id && cRow?.driver_id) {
+      const { error: rpcErr } = await supabase.rpc("approve_consignment_dispatch", {
+        p_consignment_id: cRow.id,
+        p_driver_id: cRow.driver_id,
+        p_vehicle_number: cRow.vehicle_number || "UNASSIGNED",
+        p_idempotency_key: `dispatch-${cRow.id}`,
+      });
+      if (rpcErr) throw new Error(rpcErr.message);
+    }
     return updated;
   },
 
