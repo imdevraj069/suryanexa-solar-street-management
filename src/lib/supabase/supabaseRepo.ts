@@ -45,6 +45,11 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
   const dpLoading = stepMap.loading_video && Object.keys(stepMap.loading_video).length > 0
     ? stepMap.loading_video
     : (dp?.loadingProof as Record<string, unknown> | undefined);
+  const tripsArr = ((r.trips as Array<Record<string, unknown>> | undefined) || []).sort(
+    (a, b) => Number(a.shipment_number ?? 1) - Number(b.shipment_number ?? 1)
+  );
+  const primaryTrip = tripsArr[0];
+  const tripDriver = primaryTrip?.driver as Record<string, unknown> | undefined;
   return {
     id: (r.consignment_number as string) || (r.id as string),
     traderId: (pkg.trader_org_id as string) || traderFallback,
@@ -63,23 +68,23 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
       invoiceValue: dpEway?.invoiceValue ? Number(dpEway.invoiceValue) : undefined,
     },
     driver: {
-      name: (dpDriver?.name as string) || "Assigned Driver",
-      phone: (dpDriver?.phone as string) || undefined,
-      licenceNumber: (dpDriver?.licenceNumber as string) || undefined,
-      licenceExpiryDate: (dpDriver?.licenceExpiryDate as string) || undefined,
-      photoAssetId: (dpDriver?.photoAssetId as string) || undefined,
+      name: (dpDriver?.name as string) || (tripDriver?.full_name as string) || (tripDriver?.email as string) || "Assigned Driver",
+      phone: (dpDriver?.phone as string) || (tripDriver?.phone as string) || undefined,
+      licenceNumber: (dpDriver?.licenceNumber as string) || (primaryTrip?.driver_dl_no as string) || undefined,
+      licenceExpiryDate: (dpDriver?.licenceExpiryDate as string) || (primaryTrip?.driver_dl_expiry as string) || undefined,
+      photoAssetId: (dpDriver?.photoAssetId as string) || (primaryTrip?.driver_dl_photo_drive_id as string) || undefined,
     },
     vehicle: {
-      registrationNumber: (r.vehicle_number as string) || (dpVehicle?.registrationNumber as string) || "",
-      vehicleType: ((dpVehicle?.vehicleType as string) || "Open Truck") as VehicleType,
-      capacityTons: dpVehicle?.capacityTons ? Number(dpVehicle.capacityTons) : undefined,
-      photoAssetId: (dpVehicle?.photoAssetId as string) || undefined,
-      externalTrackingProvider: (dpVehicle?.externalTrackingProvider as string) || undefined,
-      externalTrackingUrl: (dpVehicle?.externalTrackingUrl as string) || undefined,
+      registrationNumber: (r.vehicle_number as string) || (primaryTrip?.vehicle_number as string) || (dpVehicle?.registrationNumber as string) || "",
+      vehicleType: ((primaryTrip?.vehicle_type as string) || (dpVehicle?.vehicleType as string) || "Open Truck") as VehicleType,
+      capacityTons: primaryTrip?.capacity_tons ? Number(primaryTrip.capacity_tons) : (dpVehicle?.capacityTons ? Number(dpVehicle.capacityTons) : undefined),
+      photoAssetId: (primaryTrip?.vehicle_photo_drive_id as string) || (dpVehicle?.photoAssetId as string) || undefined,
+      externalTrackingProvider: (primaryTrip?.external_tracking_provider as string) || (dpVehicle?.externalTrackingProvider as string) || undefined,
+      externalTrackingUrl: (primaryTrip?.external_tracking_url as string) || (dpVehicle?.externalTrackingUrl as string) || undefined,
     },
-    loadingProof: (r.loading_video_drive_id || dpLoading?.videoAssetId)
+    loadingProof: (r.loading_video_drive_id || primaryTrip?.loading_video_drive_id || dpLoading?.videoAssetId)
       ? {
-          videoAssetId: (r.loading_video_drive_id as string) || (dpLoading?.videoAssetId as string),
+          videoAssetId: (r.loading_video_drive_id as string) || (primaryTrip?.loading_video_drive_id as string) || (dpLoading?.videoAssetId as string),
           durationSeconds: Number(dpLoading?.durationSeconds ?? 0),
           recordedAt: (dpLoading?.recordedAt as string) || (r.created_at as string) || "",
           locationMissing: false,
@@ -115,7 +120,7 @@ export async function getTraderConsignmentById(idOrNumber: string, traderIdFallb
   const isUuid = /^[0-9a-f-]{36}$/i.test(idOrNumber);
   const query = supabase
     .from("consignments")
-    .select("*, consignment_items(*), consignment_steps(step_key, step_data), supply_packages(project_id, trader_org_id)");
+    .select("*, consignment_items(*), consignment_steps(step_key, step_data), trips(*, driver:profiles!trips_driver_id_fkey(id, full_name, phone, email)), supply_packages(project_id, trader_org_id)");
 
   const { data: row, error } = isUuid
     ? await query.eq("id", idOrNumber).maybeSingle()

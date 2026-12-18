@@ -156,29 +156,47 @@ export async function GET(req: Request) {
       .eq("status", "active"),
     ctx.adminClient
       .from("user_roles")
-      .select("user_id, profiles(id, full_name, email, phone)")
+      .select("user_id")
       .eq("role", "driver")
       .eq("status", "active"),
   ]);
 
   const driverIds = (driverRolesRes.data ?? []).map((d) => d.user_id as string);
   const trackingMap = new Map<string, { vehicle_number: string | null }>();
+  const driverProfileMap = new Map<
+    string,
+    { id: string; full_name: string | null; email: string | null; phone: string | null }
+  >();
   if (driverIds.length > 0) {
-    const { data: trRows } = await ctx.adminClient
-      .from("driver_tracking")
-      .select("driver_id, vehicle_number")
-      .in("driver_id", driverIds);
+    const [{ data: trRows }, { data: profRows }] = await Promise.all([
+      ctx.adminClient
+        .from("driver_tracking")
+        .select("driver_id, vehicle_number")
+        .in("driver_id", driverIds),
+      ctx.adminClient
+        .from("profiles")
+        .select("id, full_name, email, phone")
+        .in("id", driverIds),
+    ]);
     for (const tr of trRows ?? []) {
       trackingMap.set(tr.driver_id as string, {
         vehicle_number: tr.vehicle_number as string | null,
       });
     }
+    for (const p of profRows ?? []) {
+      driverProfileMap.set(p.id as string, {
+        id: p.id as string,
+        full_name: p.full_name as string | null,
+        email: p.email as string | null,
+        phone: p.phone as string | null,
+      });
+    }
   }
 
-  const drivers = (driverRolesRes.data ?? []).map((d) => ({
-    user_id: d.user_id as string,
-    profiles: d.profiles,
-    vehicle_number: trackingMap.get(d.user_id as string)?.vehicle_number ?? null,
+  const drivers = driverIds.map((id) => ({
+    user_id: id,
+    profiles: driverProfileMap.get(id) ?? null,
+    vehicle_number: trackingMap.get(id)?.vehicle_number ?? null,
   }));
 
   let consignment = null;
