@@ -185,6 +185,15 @@ export function useDraft(traderId: string | null, explicitDraftId?: string | nul
         window.clearTimeout(debounceTimerRef.current);
       }
       const idToClear = targetDraftId || pendingResumeDraft?.id || draft?.id;
+      if (idToClear) {
+        const res = await fetch(`/api/trader/drafts?draftId=${encodeURIComponent(idToClear)}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || "Failed to discard draft from database");
+        }
+      }
       await consignmentService.clearDraft(traderId, idToClear);
 
       if (!targetDraftId || targetDraftId === draft?.id) {

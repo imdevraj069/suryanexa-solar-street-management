@@ -213,3 +213,51 @@ export async function POST(req: Request) {
 
   return NextResponse.json({ success: true, consignment_id: consignmentId, draft_id: draft.id });
 }
+
+export async function DELETE(req: Request) {
+  const ctx = await getTraderOrg();
+  if ("error" in ctx) {
+    return NextResponse.json({ error: ctx.error }, { status: ctx.status });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const draftId = searchParams.get("draftId");
+  if (!draftId) {
+    return NextResponse.json({ error: "draftId is required" }, { status: 400 });
+  }
+
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(draftId);
+  let query = ctx.adminClient
+    .from("consignments")
+    .select("id, supply_packages!inner(trader_org_id)")
+    .eq("supply_packages.trader_org_id", ctx.organizationId)
+    .eq("status", "draft");
+
+  query = isUuid
+    ? query.or(`id.eq.${draftId},consignment_number.eq.${draftId}`)
+    : query.eq("consignment_number", draftId);
+
+  const { data: rows, error: findErr } = await query;
+  if (findErr) {
+    return NextResponse.json({ error: findErr.message }, { status: 500 });
+  }
+
+  const ids = (rows ?? []).map((r) => r.id as string);
+  if (ids.length === 0) {
+    return NextResponse.json({ success: true, deleted: 0 });
+  }
+
+  await ctx.adminClient.from("consignment_items").delete().in("consignment_id", ids);
+  await ctx.adminClient.from("loading_tasks").delete().in("consignment_id", ids);
+  const { error: delErr } = await ctx.adminClient
+    .from("consignments")
+    .delete()
+    .in("id", ids)
+    .eq("status", "draft");
+
+  if (delErr) {
+    return NextResponse.json({ error: delErr.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ success: true, deleted: ids.length });
+}

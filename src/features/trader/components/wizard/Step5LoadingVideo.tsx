@@ -165,9 +165,9 @@ export function Step5LoadingVideo({
         locationMissing: Boolean(geoSnapshot.locationMissing),
         isSimulated: IS_DEV && devBypassMin && !meetsMinimumDuration,
       });
-      toast.success("Loading video proof saved to device vault");
-    } catch {
-      toast.error("Failed to save recorded video to IndexedDB");
+      toast.success("Loading video proof saved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save recorded video");
     } finally {
       setSavingVideo(false);
     }
