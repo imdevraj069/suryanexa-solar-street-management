@@ -183,7 +183,7 @@ export default function VendorInstallationsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 p-6 space-y-6">
+      <div className="space-y-6">
         <CardSkeleton />
         <CardSkeleton />
       </div>
@@ -191,33 +191,29 @@ export default function VendorInstallationsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-          <div>
-            <Link
-              href="/vendor/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline mb-2"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back to Vendor Portal
-            </Link>
-            <h1 className="text-2xl font-bold text-slate-900">
-              Dynamic Installation Stages &amp; Non-Blocking Execution
-            </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              Configure stage fields, checklists, and media rules. Installers complete stages directly without waiting for routine approval.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={loadData}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-          >
-            Refresh
-          </Button>
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-white p-6 rounded-3xl border border-zinc-200/90 shadow-sm">
+        <div>
+          <p className="font-sans text-xs font-semibold uppercase tracking-wider text-sky-700">
+            Field Execution &amp; Evidence
+          </p>
+          <h1 className="font-display text-2xl font-bold text-zinc-900">
+            Dynamic Installation Stages &amp; Non-Blocking Execution
+          </h1>
+          <p className="text-sm text-zinc-600 mt-1">
+            Configure stage fields, checklists, and media rules. Installers complete stages directly without waiting for routine approval.
+          </p>
         </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={loadData}
+          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+        >
+          Refresh
+        </Button>
+      </div>
 
         {/* 1. Configure Dynamic Stage Definition */}
         <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
@@ -429,6 +425,5 @@ export default function VendorInstallationsPage() {
           </div>
         </section>
       </div>
-    </div>
   );
 }
