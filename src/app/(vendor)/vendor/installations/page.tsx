@@ -245,14 +245,17 @@ export default function VendorInstallationsPage() {
               onChange={(e) => setStageName(e.target.value)}
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
-            <input
-              type="number"
-              min={1}
-              placeholder="Sequence Order"
-              value={seqOrder}
-              onChange={(e) => setSeqOrder(Number(e.target.value) || 1)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
-            />
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-zinc-600">
+              Stage Order #
+              <input
+                type="number"
+                min={1}
+                placeholder="e.g. 1"
+                value={seqOrder}
+                onChange={(e) => setSeqOrder(Number(e.target.value) || 1)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-normal text-zinc-900"
+              />
+            </label>
             <input
               placeholder="Required Fields (comma-separated)"
               value={fieldsCsv}
@@ -353,14 +356,17 @@ export default function VendorInstallationsPage() {
                 </option>
               ))}
             </select>
-            <input
-              type="number"
-              min={1}
-              placeholder="Pole #"
-              value={poleSeq}
-              onChange={(e) => setPoleSeq(Number(e.target.value) || 1)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
-            />
+            <label className="flex flex-col gap-1 text-[11px] font-semibold text-zinc-600">
+              Pole Sequence #
+              <input
+                type="number"
+                min={1}
+                placeholder="e.g. 1"
+                value={poleSeq}
+                onChange={(e) => setPoleSeq(Number(e.target.value) || 1)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-xs font-normal text-zinc-900"
+              />
+            </label>
             <select
               required
               value={assigneeId}

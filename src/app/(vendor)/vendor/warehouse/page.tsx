@@ -425,15 +425,18 @@ export default function VendorWarehousePage() {
               className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
             />
             <div className="flex gap-2">
-              <input
-                required
-                type="number"
-                min={1}
-                placeholder="Qty"
-                value={distQty}
-                onChange={(e) => setDistQty(Number(e.target.value) || 1)}
-                className="w-20 rounded-xl border border-slate-300 px-2.5 py-2 text-xs"
-              />
+              <label className="flex flex-col gap-0.5 text-[10px] font-semibold text-zinc-600">
+                Dispatch Qty
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  placeholder="Qty"
+                  value={distQty}
+                  onChange={(e) => setDistQty(Number(e.target.value) || 1)}
+                  className="w-20 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-normal text-zinc-900"
+                />
+              </label>
               <select
                 value={assignedTo}
                 onChange={(e) => setAssignedTo(e.target.value)}
@@ -498,7 +501,7 @@ export default function VendorWarehousePage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-slate-600">Actual Arrived:</span>
+                          <span className="text-slate-600 font-medium">Actual Arrived Qty:</span>
                           <input
                             type="number"
                             min={0}
