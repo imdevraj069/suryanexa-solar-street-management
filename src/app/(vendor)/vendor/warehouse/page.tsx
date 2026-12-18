@@ -255,10 +255,10 @@ export default function VendorWarehousePage() {
             Central Warehouse &amp; Distribution
           </p>
           <h1 className="font-display text-2xl font-bold text-zinc-900">
-            Central Warehouse, E-Way Bills &amp; Cluster Distribution
+            Central Warehouse &amp; Cluster Distribution
           </h1>
           <p className="text-sm text-zinc-600 mt-1">
-            Auditable warehouse ledger, unlimited E-Way Bill archive, and cluster dispatch with arrival variance.
+            Auditable warehouse stock ledger and cluster dispatch with arrival tracking.
           </p>
         </div>
         <Button
@@ -312,80 +312,46 @@ export default function VendorWarehousePage() {
           </div>
         </section>
 
-        {/* 2. Unlimited Multi-Document E-Way Bills */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-sky-600" />
-            <h2 className="text-lg font-bold text-slate-900">
-              Unlimited E-Way Bills &amp; Transport Documents ({ewayDocs.length})
-            </h2>
-          </div>
+        {/* 2. Read-only E-Way Bills from Trader (No Vendor upload needed) */}
+        {ewayDocs.length > 0 && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+            <div className="flex items-center gap-2">
+              <FileText className="h-5 w-5 text-sky-600" />
+              <h2 className="text-lg font-bold text-slate-900">
+                Incoming E-Way Bills from Trader ({ewayDocs.length})
+              </h2>
+            </div>
 
-          <form onSubmit={handleAddEwayBill} className="grid grid-cols-1 gap-3 sm:grid-cols-5">
-            <select
-              required
-              value={ewayProjectId}
-              onChange={(e) => setEwayProjectId(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
-            >
-              <option value="">Select Project...</option>
-              {uniqueProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={ewayConsignmentId}
-              onChange={(e) => setEwayConsignmentId(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
-            >
-              <option value="">Consignment (optional)...</option>
-              {(data?.consignments ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.consignment_number}
-                </option>
-              ))}
-            </select>
-            <input
-              required
-              placeholder="E-Way Bill No."
-              value={ewayDocNo}
-              onChange={(e) => setEwayDocNo(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
-            />
-            <input
-              required
-              placeholder="Private Drive File ID"
-              value={ewayDriveId}
-              onChange={(e) => setEwayDriveId(e.target.value)}
-              className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
-            />
-            <Button type="submit" size="sm" disabled={busy} leftIcon={<Upload className="h-3.5 w-3.5" />}>
-              Add E-Way Bill
-            </Button>
-          </form>
-
-          <div className="space-y-2">
-            {ewayDocs.map((doc) => (
-              <div
-                key={doc.id}
-                className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 p-3 text-xs"
-              >
-                <div>
-                  <span className="font-bold text-slate-900">
-                    {doc.document_number || doc.file_name}
-                  </span>{" "}
-                  <span className="text-slate-500">· Drive ID: {doc.drive_file_id}</span>
+            <div className="space-y-2">
+              {ewayDocs.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 p-3 text-xs"
+                >
+                  <div>
+                    <span className="font-bold text-slate-900">
+                      {doc.document_number || doc.file_name}
+                    </span>{" "}
+                    {doc.drive_file_id && (
+                      <a
+                        href={`https://drive.google.com/file/d/${doc.drive_file_id}/view`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-sky-700 font-semibold hover:underline ml-1"
+                      >
+                        View Document
+                      </a>
+                    )}
+                  </div>
+                  <div className="text-slate-500">
+                    Uploaded by {doc.profiles?.full_name || doc.profiles?.email || "Trader"} ·{" "}
+                    {new Date(doc.created_at).toLocaleString()}
+                  </div>
                 </div>
-                <div className="text-slate-500">
-                  Uploaded by {doc.profiles?.full_name || doc.profiles?.email || "User"} ·{" "}
-                  {new Date(doc.created_at).toLocaleString()}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 3. Warehouse-to-Cluster Distribution */}
         <section className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
