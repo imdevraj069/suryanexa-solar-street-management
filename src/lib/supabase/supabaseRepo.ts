@@ -1,5 +1,5 @@
 import { createClient as createSupabaseClient } from "./client";
-import type { Consignment, ConsignmentDraft, ConsignmentStatus } from "@/types";
+import type { Consignment, ConsignmentDraft, ConsignmentStatus, VehicleType } from "@/types";
 
 const DB_TO_UI_STATUS: Record<string, ConsignmentStatus> = {
   draft: "DRAFT",
@@ -29,6 +29,10 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
     receivedQuantity: Number(it.received_qty ?? 0),
   }));
   const statusStr = (r.status as string) || "submitted";
+  const dp = (r.draft_payload as Record<string, unknown> | null) || null;
+  const dpEway = (dp?.ewayBill as Record<string, unknown> | undefined) || undefined;
+  const dpDriver = (dp?.driver as Record<string, unknown> | undefined) || undefined;
+  const dpVehicle = (dp?.vehicle as Record<string, unknown> | undefined) || undefined;
   return {
     id: (r.consignment_number as string) || (r.id as string),
     traderId: (pkg.trader_org_id as string) || traderFallback,
@@ -36,16 +40,20 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
     poNumber: `PO-${(r.consignment_number as string) || "LIVE"}`,
     projectId: (pkg.project_id as string) || "",
     status: DB_TO_UI_STATUS[statusStr] || "LOADED_PENDING_VERIFICATION",
-    currentStep: 6,
+    currentStep: Number(dp?.currentStep ?? 6),
     items,
     ewayBill: {
-      ewayBillNumber: (r.eway_bill_no as string) || "",
-      fileAssetId: (r.eway_bill_drive_id as string) || undefined,
+      ewayBillNumber: (r.eway_bill_no as string) || (dpEway?.ewayBillNumber as string) || "",
+      fileAssetId: (r.eway_bill_drive_id as string) || (dpEway?.fileAssetId as string) || undefined,
+      toState: (dpEway?.toState as string) || undefined,
+      invoiceValue: dpEway?.invoiceValue ? Number(dpEway.invoiceValue) : undefined,
     },
-    driver: { name: "Assigned Driver" },
+    driver: { name: (dpDriver?.name as string) || "Assigned Driver" },
     vehicle: {
-      registrationNumber: (r.vehicle_number as string) || "",
-      vehicleType: "Open Truck",
+      registrationNumber: (r.vehicle_number as string) || (dpVehicle?.registrationNumber as string) || "",
+      vehicleType: ((dpVehicle?.vehicleType as string) || "Open Truck") as VehicleType,
+      externalTrackingProvider: (dpVehicle?.externalTrackingProvider as string) || undefined,
+      externalTrackingUrl: (dpVehicle?.externalTrackingUrl as string) || undefined,
     },
     loadingProof: r.loading_video_drive_id
       ? {
