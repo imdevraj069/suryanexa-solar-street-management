@@ -31,9 +31,20 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
   }));
   const statusStr = (r.status as string) || "submitted";
   const dp = (r.draft_payload as Record<string, unknown> | null) || null;
-  const dpEway = (dp?.ewayBill as Record<string, unknown> | undefined) || undefined;
-  const dpDriver = (dp?.driver as Record<string, unknown> | undefined) || undefined;
-  const dpVehicle = (dp?.vehicle as Record<string, unknown> | undefined) || undefined;
+  const stepsArr = (r.consignment_steps as Array<{ step_key: string; step_data: Record<string, unknown> }> | undefined) || [];
+  const stepMap = Object.fromEntries(stepsArr.map((s) => [s.step_key, s.step_data || {}]));
+  const dpEway = stepMap.eway_bill && Object.keys(stepMap.eway_bill).length > 0
+    ? stepMap.eway_bill
+    : (dp?.ewayBill as Record<string, unknown> | undefined);
+  const dpDriver = stepMap.driver && Object.keys(stepMap.driver).length > 0
+    ? stepMap.driver
+    : (dp?.driver as Record<string, unknown> | undefined);
+  const dpVehicle = stepMap.vehicle && Object.keys(stepMap.vehicle).length > 0
+    ? stepMap.vehicle
+    : (dp?.vehicle as Record<string, unknown> | undefined);
+  const dpLoading = stepMap.loading_video && Object.keys(stepMap.loading_video).length > 0
+    ? stepMap.loading_video
+    : (dp?.loadingProof as Record<string, unknown> | undefined);
   return {
     id: (r.consignment_number as string) || (r.id as string),
     traderId: (pkg.trader_org_id as string) || traderFallback,
@@ -46,21 +57,31 @@ export function mapDbConsignmentToUi(r: Record<string, unknown>, traderFallback 
     ewayBill: {
       ewayBillNumber: (r.eway_bill_no as string) || (dpEway?.ewayBillNumber as string) || "",
       fileAssetId: (r.eway_bill_drive_id as string) || (dpEway?.fileAssetId as string) || undefined,
+      fromState: (dpEway?.fromState as string) || undefined,
       toState: (dpEway?.toState as string) || undefined,
+      validityDate: (dpEway?.validityDate as string) || undefined,
       invoiceValue: dpEway?.invoiceValue ? Number(dpEway.invoiceValue) : undefined,
     },
-    driver: { name: (dpDriver?.name as string) || "Assigned Driver" },
+    driver: {
+      name: (dpDriver?.name as string) || "Assigned Driver",
+      phone: (dpDriver?.phone as string) || undefined,
+      licenceNumber: (dpDriver?.licenceNumber as string) || undefined,
+      licenceExpiryDate: (dpDriver?.licenceExpiryDate as string) || undefined,
+      photoAssetId: (dpDriver?.photoAssetId as string) || undefined,
+    },
     vehicle: {
       registrationNumber: (r.vehicle_number as string) || (dpVehicle?.registrationNumber as string) || "",
       vehicleType: ((dpVehicle?.vehicleType as string) || "Open Truck") as VehicleType,
+      capacityTons: dpVehicle?.capacityTons ? Number(dpVehicle.capacityTons) : undefined,
+      photoAssetId: (dpVehicle?.photoAssetId as string) || undefined,
       externalTrackingProvider: (dpVehicle?.externalTrackingProvider as string) || undefined,
       externalTrackingUrl: (dpVehicle?.externalTrackingUrl as string) || undefined,
     },
-    loadingProof: r.loading_video_drive_id
+    loadingProof: (r.loading_video_drive_id || dpLoading?.videoAssetId)
       ? {
-          videoAssetId: r.loading_video_drive_id as string,
-          durationSeconds: 0,
-          recordedAt: (r.created_at as string) || "",
+          videoAssetId: (r.loading_video_drive_id as string) || (dpLoading?.videoAssetId as string),
+          durationSeconds: Number(dpLoading?.durationSeconds ?? 0),
+          recordedAt: (dpLoading?.recordedAt as string) || (r.created_at as string) || "",
           locationMissing: false,
         }
       : undefined,
@@ -94,7 +115,7 @@ export async function getTraderConsignmentById(idOrNumber: string, traderIdFallb
   const isUuid = /^[0-9a-f-]{36}$/i.test(idOrNumber);
   const query = supabase
     .from("consignments")
-    .select("*, consignment_items(*), supply_packages(project_id, trader_org_id)");
+    .select("*, consignment_items(*), consignment_steps(step_key, step_data), supply_packages(project_id, trader_org_id)");
 
   const { data: row, error } = isUuid
     ? await query.eq("id", idOrNumber).maybeSingle()

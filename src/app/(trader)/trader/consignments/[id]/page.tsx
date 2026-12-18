@@ -659,7 +659,7 @@ export default function ConsignmentDetailPage() {
                 </div>
               </dl>
 
-              {ewbUrl && (
+              {ewbUrl ? (
                 <div className="space-y-3 rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-sans text-xs font-semibold text-zinc-800 truncate">
@@ -689,7 +689,19 @@ export default function ConsignmentDetailPage() {
                     />
                   )}
                 </div>
-              )}
+              ) : consignment.ewayBill.fileAssetId && !consignment.ewayBill.fileAssetId.startsWith("media-") ? (
+                <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-800">Stored in Google Drive</span>
+                  <a
+                    href={`https://drive.google.com/file/d/${consignment.ewayBill.fileAssetId}/view`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-semibold text-emerald-700 border border-emerald-200 hover:bg-emerald-50"
+                  >
+                    View on Google Drive
+                  </a>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="font-sans text-xs text-zinc-500">
@@ -784,7 +796,7 @@ export default function ConsignmentDetailPage() {
                 </div>
               </dl>
 
-              {vehiclePhotoUrl && (
+              {vehiclePhotoUrl ? (
                 <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50">
                   <img
                     src={vehiclePhotoUrl}
@@ -792,7 +804,19 @@ export default function ConsignmentDetailPage() {
                     className="max-h-72 w-full object-contain"
                   />
                 </div>
-              )}
+              ) : consignment.vehicle.photoAssetId && !consignment.vehicle.photoAssetId.startsWith("media-") ? (
+                <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-800">Vehicle Plate Photo (Google Drive)</span>
+                  <a
+                    href={`https://drive.google.com/file/d/${consignment.vehicle.photoAssetId}/view`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-semibold text-emerald-700 border border-emerald-200 hover:bg-emerald-50"
+                  >
+                    View on Google Drive
+                  </a>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="font-sans text-xs text-zinc-500">
@@ -819,10 +843,24 @@ export default function ConsignmentDetailPage() {
         >
           {consignment.loadingProof ? (
             <div className="space-y-3">
-              <VideoPlayer
-                src={videoUrl}
-                fileName={`${consignment.id}-loading-proof.webm`}
-              />
+              {videoUrl ? (
+                <VideoPlayer
+                  src={videoUrl}
+                  fileName={`${consignment.id}-loading-proof.webm`}
+                />
+              ) : consignment.loadingProof.videoAssetId && !consignment.loadingProof.videoAssetId.startsWith("media-") ? (
+                <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-zinc-800">Loading Video Uploaded to Google Drive</span>
+                  <a
+                    href={`https://drive.google.com/file/d/${consignment.loadingProof.videoAssetId}/view`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-semibold text-emerald-700 border border-emerald-200 hover:bg-emerald-50"
+                  >
+                    Watch on Google Drive
+                  </a>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant="green" className="font-mono">
