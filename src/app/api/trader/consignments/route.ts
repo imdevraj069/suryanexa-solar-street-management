@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { provisionOrResolveDriver } from "@/lib/supabase/provisionDriver";
 
 const STEP_DEFS = [
   { key: "products", label: "1. Products & Quantities" },
@@ -348,6 +349,19 @@ export async function PATCH(req: Request) {
       consPatch.eway_bill_drive_id = data.step_data.fileAssetId || null;
       consPatch.draft_payload = { ...prevPayload, ewayBill: data.step_data };
     } else if (data.step_key === "driver") {
+      const drvName = String(data.step_data.name || "").trim();
+      const drvPhone = data.step_data.phone ? String(data.step_data.phone).trim() : null;
+      const drvEmail = data.step_data.email ? String(data.step_data.email).trim() : null;
+      if (drvName) {
+        const provisioned = await provisionOrResolveDriver({
+          adminClient: ctx.adminClient,
+          organizationId: ctx.organizationId,
+          name: drvName,
+          phone: drvPhone,
+          email: drvEmail,
+        });
+        consPatch.driver_id = provisioned.driverId;
+      }
       consPatch.draft_payload = { ...prevPayload, driver: data.step_data };
     } else if (data.step_key === "vehicle") {
       consPatch.vehicle_number = data.step_data.registrationNumber || null;

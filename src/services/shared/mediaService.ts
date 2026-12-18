@@ -132,48 +132,47 @@ export const mediaService = {
     };
 
     // Upload to Google Drive via Supabase Edge Functions when authenticated
-    try {
-      const supabase = createSupabaseClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const entityType = input.kind === "eway_bill" ? "eway_bill" : input.kind.includes("unloading") ? "delivery_receipt" : "consignment";
-        const { data: sessData } = await supabase.functions.invoke("create-upload-session", {
-          body: {
-            entityType,
-            entityId: id,
-            fileName: input.fileName || `${id}.bin`,
-            mimeType: meta.mimeType,
-            fileSize: blob.size,
-          },
-        });
-        const uploadUrl = sessData?.uploadUrl as string | undefined;
-        if (uploadUrl) {
-          const putRes = await fetch(uploadUrl, {
-            method: "PUT",
-            headers: { "Content-Type": meta.mimeType },
-            body: blob,
-          });
-          if (putRes.ok) {
-            const putJson = await putRes.json().catch(() => ({}));
-            const driveFileId = putJson?.id as string | undefined;
-            if (driveFileId) {
-              await supabase.functions.invoke("finalize-upload", {
-                body: {
-                  entityType,
-                  entityId: id,
-                  driveFileId,
-                  fileName: meta.fileName,
-                  fileSize: blob.size,
-                  makePublic: entityType !== "eway_bill",
-                },
-              });
-              meta.id = driveFileId;
-            }
-          }
-        }
+    const supabase = createSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const entityType = input.kind === "eway_bill" ? "eway_bill" : input.kind.includes("unloading") ? "delivery_receipt" : "consignment";
+      const { data: sessData, error: sessErr } = await supabase.functions.invoke("create-upload-session", {
+        body: {
+          entityType,
+          entityId: id,
+          fileName: input.fileName || `${id}.bin`,
+          mimeType: meta.mimeType,
+          fileSize: blob.size,
+        },
+      });
+      const uploadUrl = sessData?.uploadUrl as string | undefined;
+      if (sessErr || !uploadUrl) {
+        throw new Error(sessErr?.message || "Google Drive upload session failed");
       }
-    } catch (e) {
-      console.warn("Drive upload skipped/fallback to local cache:", e);
+      const putRes = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": meta.mimeType },
+        body: blob,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Google Drive upload failed (HTTP ${putRes.status})`);
+      }
+      const putJson = await putRes.json().catch(() => ({}));
+      const driveFileId = putJson?.id as string | undefined;
+      if (!driveFileId) {
+        throw new Error("Google Drive upload succeeded but returned no file ID");
+      }
+      await supabase.functions.invoke("finalize-upload", {
+        body: {
+          entityType,
+          entityId: id,
+          driveFileId,
+          fileName: meta.fileName,
+          fileSize: blob.size,
+          makePublic: entityType !== "eway_bill",
+        },
+      });
+      meta.id = driveFileId;
     }
 
     await set(meta.id, { blob, meta } satisfies StoredMediaRecord, mediaStore);
