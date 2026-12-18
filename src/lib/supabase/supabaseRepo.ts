@@ -3,6 +3,7 @@ import type { Consignment, ConsignmentDraft, ConsignmentStatus, VehicleType } fr
 
 const DB_TO_UI_STATUS: Record<string, ConsignmentStatus> = {
   draft: "DRAFT",
+  in_progress: "IN_PROGRESS",
   submitted: "LOADED_PENDING_VERIFICATION",
   resubmission_requested: "RESUBMISSION_REQUESTED",
   rejected: "REJECTED",

@@ -38,6 +38,7 @@ import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { CardSkeleton } from "@/components/ui/Skeleton";
+import { ConsignmentStepsWorkspace } from "@/features/trader/components/ConsignmentStepsWorkspace";
 import { cn } from "@/lib/cn";
 
 const TIMELINE_STAGES: Array<{
@@ -87,6 +88,7 @@ const TIMELINE_STAGES: Array<{
 
 const STATUS_RANK: Record<ConsignmentStatus, number> = {
   DRAFT: 0,
+  IN_PROGRESS: 0,
   LOADED: 1,
   LOADED_PENDING_VERIFICATION: 2,
   RESUBMISSION_REQUESTED: 2,
@@ -376,6 +378,12 @@ export default function ConsignmentDetailPage() {
           )}
         </div>
       </div>
+
+      {/* Parallel Step Delegation & Execution Workspace */}
+      <ConsignmentStepsWorkspace
+        consignmentIdOrNumber={consignment.id}
+        onUpdated={() => void loadDetail()}
+      />
 
       {/* Management Outcome Notices (Rejected / Resubmission / Discrepancy) */}
       {consignment.status === "REJECTED" && consignment.rejectionReason && (

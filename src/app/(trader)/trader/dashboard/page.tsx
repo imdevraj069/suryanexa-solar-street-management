@@ -43,6 +43,14 @@ function summarizeProducts(item: Consignment): {
 export default function TraderDashboardPage() {
   const [user, setUser] = useState<User | null>(null);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [mySteps, setMySteps] = useState<
+    Array<{
+      id: string;
+      step_key: string;
+      step_label: string;
+      consignments: { id: string; consignment_number: string } | null;
+    }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,8 +61,16 @@ export default function TraderDashboardPage() {
       const current = await authService.getCurrentUser();
       if (!current) return;
       setUser(current);
-      const data = await consignmentService.getDashboardSummary(current.id);
+      const [data, stepsRes] = await Promise.all([
+        consignmentService.getDashboardSummary(current.id),
+        fetch("/api/trader/consignments", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
       setSummary(data);
+      if (stepsRes?.mySteps) {
+        setMySteps(stepsRes.mySteps);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to load dashboard summary."
@@ -146,6 +162,37 @@ export default function TraderDashboardPage() {
           </div>
         </div>
       </section>
+
+      {/* My Assigned Consignment Steps */}
+      {mySteps.length > 0 && (
+        <section className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-sm font-bold text-amber-950">
+              My Assigned Consignment Steps ({mySteps.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {mySteps.map((st) => {
+              const cNum = st.consignments?.consignment_number || "";
+              return (
+                <Link
+                  key={st.id}
+                  href={`/trader/consignments/${cNum}?step=${st.step_key}`}
+                  className="flex items-center justify-between rounded-2xl border border-amber-200 bg-white px-4 py-3 text-xs hover:border-amber-400 transition"
+                >
+                  <div>
+                    <p className="font-mono font-bold text-zinc-900">{cNum}</p>
+                    <p className="text-zinc-600 mt-0.5">{st.step_label}</p>
+                  </div>
+                  <span className="rounded-full bg-amber-600 px-3 py-1 font-semibold text-white">
+                    Complete Step
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Ongoing Consignments Section */}
       <section className="space-y-3.5">

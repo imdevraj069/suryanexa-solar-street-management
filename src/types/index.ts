@@ -77,6 +77,7 @@ export interface Product {
 
 export type ConsignmentStatus =
   | "DRAFT"
+  | "IN_PROGRESS"
   | "LOADED"
   | "LOADED_PENDING_VERIFICATION"
   | "RESUBMISSION_REQUESTED"

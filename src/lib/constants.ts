@@ -120,6 +120,11 @@ export const CONSIGNMENT_STATUS_META: Record<
     shortLabel: "Draft",
     badgeVariant: "zinc",
   },
+  IN_PROGRESS: {
+    label: "In Progress",
+    shortLabel: "In Progress",
+    badgeVariant: "amber",
+  },
   LOADED: {
     label: "Loaded",
     shortLabel: "Loaded",

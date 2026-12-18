@@ -136,6 +136,41 @@ function NewConsignmentWizardContent() {
     }
   };
 
+  const handleCreateConsignmentFromStep1 = async () => {
+    if (!draft) return;
+    if (supplyPackages.length > 1 && !draft.supplyPackageId) {
+      toast.error("Please select a Target Project & Supply Package first");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/trader/consignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          supply_package_id: draft.supplyPackageId || supplyPackages[0]?.id,
+          project_id: draft.projectId || supplyPackages[0]?.project_id,
+          project_manager_id: draft.projectManagerId || null,
+          items: draft.items.map((it) => ({
+            productId: it.productId,
+            productName: it.productName,
+            unit: it.unit || "Nos",
+            plannedQuantity: it.plannedQuantity,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to create consignment");
+      await discardDraft();
+      toast.success(`Consignment ${json.consignment_number} created! You can now assign steps or continue.`);
+      router.push(`/trader/consignments/${json.consignment_number}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to create consignment");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (loading || !draft || !user) {
     return (
       <div className="w-full space-y-4">
@@ -343,7 +378,7 @@ function NewConsignmentWizardContent() {
                 traderId={user.id}
                 items={draft.items}
                 onChangeItems={(items) => updateDraft({ items })}
-                onNext={() => goToStep(2)}
+                onNext={() => void handleCreateConsignmentFromStep1()}
               />
             )}
 
