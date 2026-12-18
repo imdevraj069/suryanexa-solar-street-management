@@ -82,13 +82,6 @@ export default function VendorWarehousePage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  // E-Way Bill upload state
-  const [ewayProjectId, setEwayProjectId] = useState("");
-  const [ewayConsignmentId, setEwayConsignmentId] = useState("");
-  const [ewayDocNo, setEwayDocNo] = useState("");
-  const [ewayFileName, setEwayFileName] = useState("");
-  const [ewayDriveId, setEwayDriveId] = useState("");
-
   // Cluster distribution creation state
   const [distProjectId, setDistProjectId] = useState("");
   const [clusterName, setClusterName] = useState("");
@@ -117,7 +110,6 @@ export default function VendorWarehousePage() {
 
       const firstProj = whJson.consignments?.[0]?.supply_packages?.project_id;
       if (firstProj) {
-        setEwayProjectId((p) => p || firstProj);
         setDistProjectId((p) => p || firstProj);
       }
     } catch (err) {
@@ -139,39 +131,6 @@ export default function VendorWarehousePage() {
     }
     return Array.from(map.values());
   }, [data]);
-
-  const handleAddEwayBill = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!ewayProjectId) {
-      toast.error("Select a project first");
-      return;
-    }
-    setBusy(true);
-    try {
-      const res = await fetch("/api/eway-bills", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project_id: ewayProjectId,
-          consignment_id: ewayConsignmentId || null,
-          document_number: ewayDocNo,
-          file_name: ewayFileName || `${ewayDocNo}.pdf`,
-          drive_file_id: ewayDriveId,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to save E-Way Bill");
-      toast.success("E-Way Bill document saved");
-      setEwayDocNo("");
-      setEwayFileName("");
-      setEwayDriveId("");
-      await loadAll();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save E-Way Bill");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleCreateDistribution = async (e: React.FormEvent) => {
     e.preventDefault();

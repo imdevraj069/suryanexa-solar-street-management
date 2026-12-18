@@ -264,23 +264,6 @@ export default function ConsignmentDetailPage() {
     };
   }, [consignment]);
 
-  const handleSimulateApproval = async () => {
-    if (!user || !consignment) return;
-    setSimulating(true);
-    try {
-      const updated = await consignmentService.devSimulateApproval(
-        user.id,
-        consignment.id
-      );
-      setConsignment(updated);
-      toast.success(`Status advanced to "${updated.status}"`);
-    } catch {
-      toast.error("Could not advance status");
-    } finally {
-      setSimulating(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="w-full space-y-4">
@@ -313,12 +296,6 @@ export default function ConsignmentDetailPage() {
   }
 
   const currentRank = STATUS_RANK[consignment.status];
-  const canSimulateAdvance =
-    IS_DEV &&
-    (consignment.status === "LOADED" ||
-      consignment.status === "LOADED_PENDING_VERIFICATION" ||
-      consignment.status === "DISPATCH_APPROVED" ||
-      consignment.status === "IN_TRANSIT");
 
   return (
     <div className="w-full space-y-5">
@@ -361,20 +338,6 @@ export default function ConsignmentDetailPage() {
                   : "Resume in Wizard"}
               </Button>
             </Link>
-          )}
-
-          {canSimulateAdvance && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              isLoading={simulating}
-              loadingText="Advancing..."
-              onClick={handleSimulateApproval}
-              leftIcon={<Wrench className="h-3.5 w-3.5 text-amber-600" />}
-            >
-              Simulate approval
-            </Button>
           )}
         </div>
       </div>

@@ -271,18 +271,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, driver_id: driverId });
   }
 
-  // dispatch_trips
-  const { data: rpcRes, error: rpcErr } = await supabase.rpc(
-    "create_vehicle_trips_for_consignment",
+  // Legacy dispatch_trips retired in favor of unified Shipment -> Loading -> Admin approve_consignment_dispatch
+  return NextResponse.json(
     {
-      p_consignment_id: data.consignment_id,
-      p_trips: data.trips,
-    }
+      error:
+        "Direct dispatch from /trader/drivers is retired. Configure shipments inside the consignment and dispatch via Admin approval.",
+    },
+    { status: 410 }
   );
-
-  if (rpcErr) {
-    return NextResponse.json({ error: rpcErr.message }, { status: 400 });
-  }
-
-  return NextResponse.json(rpcRes);
 }

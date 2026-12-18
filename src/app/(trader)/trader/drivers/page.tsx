@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
+  ArrowRight,
   ExternalLink,
   Navigation,
   RefreshCw,
-  Send,
   Truck,
   UserPlus,
 } from "lucide-react";
@@ -62,21 +63,6 @@ export default function TraderDriversPage() {
   const [vehicleNo, setVehicleNo] = useState("");
   const [password, setPassword] = useState("");
 
-  // Per-trip dispatch edits
-  const [tripEdits, setTripEdits] = useState<
-    Record<
-      string,
-      {
-        driver_id: string;
-        vehicle_number: string;
-        origin_name: string;
-        destination_name: string;
-        external_tracking_provider: string;
-        external_tracking_url: string;
-      }
-    >
-  >({});
-
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
@@ -125,54 +111,6 @@ export default function TraderDriversPage() {
       await loadData();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create driver");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleDispatchConsignment = async (c: ConsignmentRow) => {
-    if (!canManage) return;
-    const tripsPayload = c.trips.map((tr) => {
-      const edit = tripEdits[tr.id];
-      return {
-        trip_id: tr.id,
-        driver_id: edit?.driver_id || tr.driver_id || "",
-        vehicle_number: edit?.vehicle_number || tr.vehicle_number,
-        vehicle_label: tr.vehicle_label,
-        origin_name: edit?.origin_name || tr.origin_name || "Trader Warehouse",
-        origin_lat: 25.4358,
-        origin_lng: 81.8463,
-        destination_name: edit?.destination_name || tr.destination_name || "Prayagraj Site",
-        destination_lat: 25.45,
-        destination_lng: 81.86,
-        external_tracking_provider:
-          edit?.external_tracking_provider ?? tr.external_tracking_provider ?? null,
-        external_tracking_url: edit?.external_tracking_url ?? tr.external_tracking_url ?? null,
-      };
-    });
-
-    if (tripsPayload.some((t) => !t.driver_id)) {
-      toast.error("Assign a Driver to every vehicle before dispatching");
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const res = await fetch("/api/trader/drivers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "dispatch_trips",
-          consignment_id: c.id,
-          trips: tripsPayload,
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Dispatch failed");
-      toast.success(`Dispatched ${tripsPayload.length} vehicle trip(s)`);
-      await loadData();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Dispatch failed");
     } finally {
       setBusy(false);
     }
@@ -316,32 +254,20 @@ export default function TraderDriversPage() {
                   </div>
                 </div>
 
-                {canManage && c.trips.length > 0 && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => void handleDispatchConsignment(c)}
-                    leftIcon={<Send className="h-3.5 w-3.5" />}
-                  >
-                    Dispatch All Vehicles ({c.trips.length})
-                  </Button>
-                )}
+                <Link
+                  href={`/trader/consignments/${c.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  Manage Shipments &amp; Dispatch
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {c.trips.map((tr) => {
-                  const edit = tripEdits[tr.id] ?? {
-                    driver_id: tr.driver_id || "",
-                    vehicle_number: tr.vehicle_number,
-                    origin_name: tr.origin_name || "Trader Warehouse",
-                    destination_name: tr.destination_name || "Prayagraj Site",
-                    external_tracking_provider: tr.external_tracking_provider || "",
-                    external_tracking_url: tr.external_tracking_url || "",
-                  };
-
+                  const driver = (data?.drivers ?? []).find((d) => d.user_id === tr.driver_id);
                   return (
-                    <div key={tr.id} className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-2.5">
+                    <div key={tr.id} className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 space-y-2">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <Truck className="h-4 w-4 text-emerald-600" />
@@ -354,61 +280,23 @@ export default function TraderDriversPage() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <select
-                          disabled={!canManage}
-                          value={edit.driver_id}
-                          onChange={(e) =>
-                            setTripEdits((p) => ({
-                              ...p,
-                              [tr.id]: { ...edit, driver_id: e.target.value },
-                            }))
-                          }
-                          className="rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
-                        >
-                          <option value="">Assign Driver...</option>
-                          {(data?.drivers ?? []).map((d) => (
-                            <option key={d.user_id} value={d.user_id}>
-                              {d.profiles?.full_name || d.profiles?.email}
-                            </option>
-                          ))}
-                        </select>
-                        <input
-                          disabled={!canManage}
-                          placeholder="Vehicle Number"
-                          value={edit.vehicle_number}
-                          onChange={(e) =>
-                            setTripEdits((p) => ({
-                              ...p,
-                              [tr.id]: { ...edit, vehicle_number: e.target.value },
-                            }))
-                          }
-                          className="rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          disabled={!canManage}
-                          placeholder="External Provider (optional)"
-                          value={edit.external_tracking_provider}
-                          onChange={(e) =>
-                            setTripEdits((p) => ({
-                              ...p,
-                              [tr.id]: { ...edit, external_tracking_provider: e.target.value },
-                            }))
-                          }
-                          className="rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
-                        />
-                        <input
-                          disabled={!canManage}
-                          placeholder="https://external-gps.example/..."
-                          value={edit.external_tracking_url}
-                          onChange={(e) =>
-                            setTripEdits((p) => ({
-                              ...p,
-                              [tr.id]: { ...edit, external_tracking_url: e.target.value },
-                            }))
-                          }
-                          className="rounded-xl border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
-                        />
+                      <div className="grid grid-cols-1 gap-1 text-xs text-zinc-600 sm:grid-cols-2">
+                        <p>
+                          <span className="font-semibold text-zinc-800">Driver:</span>{" "}
+                          {driver?.profiles?.full_name || driver?.profiles?.email || "Assigned inside consignment"}
+                        </p>
+                        <p>
+                          <span className="font-semibold text-zinc-800">Vehicle:</span>{" "}
+                          {tr.vehicle_number || "Pending"}
+                        </p>
+                        <p>
+                          <span className="font-semibold text-zinc-800">Origin:</span>{" "}
+                          {tr.origin_name || "Set on dispatch"}
+                        </p>
+                        <p>
+                          <span className="font-semibold text-zinc-800">Destination:</span>{" "}
+                          {tr.destination_name || "Set on dispatch"}
+                        </p>
                       </div>
 
                       {tr.external_tracking_url && (

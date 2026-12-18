@@ -5,8 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
+  AlertTriangle,
+  Bell,
   Boxes,
+  ClipboardCheck,
+  FileBarChart2,
   LayoutDashboard,
+  MapPin,
   PackageCheck,
   Settings,
   Users,
@@ -23,10 +28,15 @@ export interface VendorNavItem {
 
 export const PRIMARY_VENDOR_NAV: VendorNavItem[] = [
   { label: "Dashboard", href: "/vendor/dashboard", icon: LayoutDashboard },
-  { label: "Receipts & Tracking", href: "/vendor/receipts", icon: PackageCheck },
-  { label: "Warehouse & E-Way", href: "/vendor/warehouse", icon: Boxes },
+  { label: "Receipts & Unloading", href: "/vendor/receipts", icon: PackageCheck },
+  { label: "Live Fleet Tracking", href: "/vendor/tracking", icon: MapPin },
+  { label: "Discrepancies", href: "/vendor/discrepancies", icon: AlertTriangle },
+  { label: "Warehouse & Clusters", href: "/vendor/warehouse", icon: Boxes },
   { label: "Installations", href: "/vendor/installations", icon: Wrench },
+  { label: "QC Inspections", href: "/vendor/qc", icon: ClipboardCheck },
+  { label: "Reports & Export", href: "/vendor/reports", icon: FileBarChart2 },
   { label: "Team & Installers", href: "/vendor/team", icon: Users },
+  { label: "Notifications", href: "/vendor/notifications", icon: Bell },
 ];
 
 export const ACCOUNT_VENDOR_NAV: VendorNavItem = {
