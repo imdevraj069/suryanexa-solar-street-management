@@ -285,6 +285,15 @@ export const vehicleSchema = z.object({
   photoAssetId: z
     .string()
     .min(1, "Vehicle photo showing the number plate is required"),
+  externalTrackingProvider: z.string().trim().optional(),
+  externalTrackingUrl: z
+    .string()
+    .trim()
+    .refine(
+      (v) => !v || /^https:\/\//i.test(v),
+      "External tracking URL must start with https://"
+    )
+    .optional(),
 });
 
 export interface PasswordStrength {

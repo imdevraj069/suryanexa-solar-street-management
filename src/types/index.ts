@@ -143,6 +143,8 @@ export interface Vehicle {
   capacityTons?: number;
   photoAssetId: string;
   photoFileName: string;
+  externalTrackingProvider?: string;
+  externalTrackingUrl?: string;
 }
 
 export type MediaAssetKind =

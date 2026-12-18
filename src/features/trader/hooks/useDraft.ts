@@ -53,10 +53,25 @@ export function useDraft(traderId: string | null, explicitDraftId?: string | nul
       if (!traderId) return;
       setLoading(true);
       try {
-        const existing = await consignmentService.loadDraft(
-          traderId,
-          explicitDraftId || undefined
-        );
+        let existing: ConsignmentDraft | null = null;
+        try {
+          const url = explicitDraftId
+            ? `/api/trader/drafts?draftId=${encodeURIComponent(explicitDraftId)}`
+            : "/api/trader/drafts";
+          const res = await fetch(url, { cache: "no-store" });
+          if (res.ok) {
+            const json = await res.json();
+            if (json.draft) existing = json.draft as ConsignmentDraft;
+          }
+        } catch {
+          // Fall back to local draft if network fails
+        }
+        if (!existing) {
+          existing = await consignmentService.loadDraft(
+            traderId,
+            explicitDraftId || undefined
+          );
+        }
         if (!active) return;
 
         if (existing && explicitDraftId) {
@@ -96,6 +111,13 @@ export function useDraft(traderId: string | null, explicitDraftId?: string | nul
       setSaveState("saving");
       try {
         const saved = await consignmentService.saveDraft(traderId, target);
+        if (hasMeaningfulDraftData(saved)) {
+          await fetch("/api/trader/drafts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(saved),
+          });
+        }
         latestDraftRef.current = saved;
         setSaveState("saved");
         setLastSavedAt(saved.updatedAt);

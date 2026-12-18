@@ -51,7 +51,10 @@ async function getCallerTraderMembership() {
     .eq("status", "active")
     .maybeSingle();
 
-  if (memError || !member) {
+  if (memError) {
+    return { error: `Membership lookup failed: ${memError.message}`, status: 500 as const };
+  }
+  if (!member) {
     return { error: "No active organization membership found", status: 403 as const };
   }
 

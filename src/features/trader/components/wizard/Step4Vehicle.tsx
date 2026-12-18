@@ -56,6 +56,8 @@ export function Step4Vehicle({
       capacityTons:
         value?.capacityTons !== undefined ? String(value.capacityTons) : "",
       photoAssetId: value?.photoAssetId || "",
+      externalTrackingProvider: value?.externalTrackingProvider || "",
+      externalTrackingUrl: value?.externalTrackingUrl || "",
     },
   });
 
@@ -100,6 +102,8 @@ export function Step4Vehicle({
         vehicleType: (formVals.vehicleType as VehicleType) || "Mini Truck",
         capacityTons: cap !== undefined && Number.isFinite(cap) ? cap : undefined,
         photoAssetId: formVals.photoAssetId || value?.photoAssetId,
+        externalTrackingProvider: formVals.externalTrackingProvider || undefined,
+        externalTrackingUrl: formVals.externalTrackingUrl || undefined,
       });
     });
     return () => sub.unsubscribe();
@@ -241,6 +245,23 @@ export function Step4Vehicle({
           error={errors.capacityTons?.message}
           containerClassName="sm:col-span-2"
           {...register("capacityTons")}
+        />
+      </div>
+
+      {/* Optional External Transport Tracking Link */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4">
+        <Input
+          label="Transport Tracking Provider (Optional)"
+          placeholder="e.g. Fleetx / LocoNav / Transport Portal"
+          error={errors.externalTrackingProvider?.message}
+          {...register("externalTrackingProvider")}
+        />
+        <Input
+          label="Custom Tracking URL (Optional)"
+          placeholder="https://track.transport-company.com/..."
+          error={errors.externalTrackingUrl?.message}
+          hint="If your transport company provides a live GPS link, enter it here."
+          {...register("externalTrackingUrl")}
         />
       </div>
 
