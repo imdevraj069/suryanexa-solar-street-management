@@ -9,19 +9,10 @@ const assignPmSchema = z.object({
   project_manager_id: z.string().uuid().nullable(),
 });
 
-const createVehicleSplitSchema = z.object({
-  action: z.literal("create_vehicle_split"),
-  consignment_id: z.string().uuid(),
-  vehicle_label: z.string().trim().min(1, "Vehicle label is required"),
-  vehicle_number: z.string().trim().min(1, "Vehicle number or placeholder is required"),
-  allocations: z
-    .array(
-      z.object({
-        consignment_item_id: z.string().uuid(),
-        allocated_qty: z.number().int().positive("Allocated quantity must be > 0"),
-      })
-    )
-    .min(1, "At least one item allocation is required"),
+const assignTaskSchema = z.object({
+  action: z.literal("assign_loading_task"),
+  task_id: z.string().uuid(),
+  assigned_to: z.string().uuid().nullable(),
 });
 
 const createLoadingTaskSchema = z.object({
@@ -34,25 +25,32 @@ const createLoadingTaskSchema = z.object({
   title: z.string().trim().min(2, "Task title is required"),
 });
 
-const submitEmployeeLoadingSchema = z.object({
-  action: z.literal("submit_employee_loading"),
+const submitLoadingTaskEvidenceSchema = z.object({
+  action: z.literal("submit_loading_task_evidence"),
   task_id: z.string().uuid(),
-  loaded_qty: z.number().int().min(0),
-  drive_file_id: z.string().trim().optional().nullable(),
+  video_drive_id: z.string().trim().min(1, "Loading video Google Drive ID is required"),
   remarks: z.string().trim().optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        consignment_item_id: z.string().uuid(),
+        loaded_qty: z.number().int().min(0),
+      })
+    )
+    .default([]),
 });
 
-const rpcConsignmentSchema = z.object({
-  action: z.enum(["pm_submit_loading", "trader_approve_loading"]),
+const submitConsignmentSchema = z.object({
+  action: z.literal("submit_consignment"),
   consignment_id: z.string().uuid(),
 });
 
 const postSchema = z.union([
   assignPmSchema,
-  createVehicleSplitSchema,
+  assignTaskSchema,
   createLoadingTaskSchema,
-  submitEmployeeLoadingSchema,
-  rpcConsignmentSchema,
+  submitLoadingTaskEvidenceSchema,
+  submitConsignmentSchema,
 ]);
 
 async function getTraderContext() {
@@ -95,28 +93,37 @@ async function getTraderContext() {
   };
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const ctx = await getTraderContext();
   if ("error" in ctx) {
     return NextResponse.json({ error: ctx.error }, { status: ctx.status });
   }
 
   const { adminClient, organizationId, orgRole, user } = ctx;
+  const { searchParams } = new URL(req.url);
+  const consignmentId = searchParams.get("consignmentId");
+
+  let consQuery = adminClient
+    .from("consignments")
+    .select(
+      `
+      id, consignment_number, status, vehicle_number, project_manager_id, created_at,
+      supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code)),
+      consignment_items(id, item_name, unit, requested_qty, loaded_qty),
+      consignment_steps(step_key, status, assigned_to),
+      trips(id, shipment_number, vehicle_number, vehicle_label, vehicle_type, status, driver_id, loading_video_drive_id, loading_remarks, driver:profiles!trips_driver_id_fkey(id, full_name, email, phone), trip_item_allocations(id, consignment_item_id, allocated_qty, loaded_qty)),
+      loading_tasks(id, consignment_id, assigned_to, title, status, loaded_qty, drive_file_id, remarks, vehicle_label, trip_id, consignment_item_id, verified_by, verified_at, created_at)
+    `
+    )
+    .eq("supply_packages.trader_org_id", organizationId)
+    .order("created_at", { ascending: false });
+
+  if (consignmentId) {
+    consQuery = consQuery.eq("id", consignmentId);
+  }
 
   const [consignmentsRes, membersRes] = await Promise.all([
-    adminClient
-      .from("consignments")
-      .select(
-        `
-        id, consignment_number, status, vehicle_number, project_manager_id, trader_approved_by, trader_approved_at, created_at,
-        supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code)),
-        consignment_items(id, item_name, unit, requested_qty, loaded_qty),
-        trips(id, vehicle_number, vehicle_label, status, driver_id, trip_item_allocations(id, consignment_item_id, allocated_qty, loaded_qty)),
-        loading_tasks(id, consignment_id, assigned_to, title, status, loaded_qty, drive_file_id, remarks, vehicle_label, trip_id, consignment_item_id, verified_by, verified_at, created_at)
-      `
-      )
-      .eq("supply_packages.trader_org_id", organizationId)
-      .order("created_at", { ascending: false }),
+    consQuery,
     adminClient
       .from("organization_members")
       .select("user_id, org_role, status, profiles(id, full_name, email)")
@@ -164,7 +171,6 @@ export async function POST(req: Request) {
   const { user, supabase, adminClient, organizationId, orgRole } = ctx;
   const data = parsed.data;
 
-  // Verify consignment belongs to caller's Trader org
   const verifyConsignmentOwnership = async (consignmentId: string) => {
     const { data: row, error } = await adminClient
       .from("consignments")
@@ -181,67 +187,65 @@ export async function POST(req: Request) {
 
   if (data.action === "assign_pm") {
     if (orgRole !== "owner") {
-      return NextResponse.json({ error: "Only Trader Owner can assign a Project Manager" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Only Trader Owner can assign a Project Manager" },
+        { status: 403 }
+      );
     }
     const owned = await verifyConsignmentOwnership(data.consignment_id);
     if (!owned) {
-      return NextResponse.json({ error: "Consignment not found in your organization" }, { status: 404 });
+      return NextResponse.json({ error: "Consignment not found" }, { status: 404 });
     }
     const { error } = await adminClient
       .from("consignments")
-      .update({ project_manager_id: data.project_manager_id, updated_at: new Date().toISOString() })
+      .update({
+        project_manager_id: data.project_manager_id,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", data.consignment_id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ success: true });
   }
 
-  if (data.action === "create_vehicle_split") {
-    const owned = await verifyConsignmentOwnership(data.consignment_id);
-    if (!owned) {
-      return NextResponse.json({ error: "Consignment not found in your organization" }, { status: 404 });
+  if (data.action === "assign_loading_task") {
+    const { data: task } = await adminClient
+      .from("loading_tasks")
+      .select("id, organization_id, consignment_id")
+      .eq("id", data.task_id)
+      .maybeSingle();
+    if (!task || task.organization_id !== organizationId) {
+      return NextResponse.json({ error: "Loading task not found" }, { status: 404 });
     }
-    if (orgRole !== "owner" && orgRole !== "manager" && owned.project_manager_id !== user.id) {
-      return NextResponse.json({ error: "Only PM or Trader Owner can split vehicle allocations" }, { status: 403 });
-    }
-
-    const { data: trip, error: tripErr } = await adminClient
-      .from("trips")
-      .insert({
-        consignment_id: data.consignment_id,
-        vehicle_label: data.vehicle_label,
-        vehicle_number: data.vehicle_number,
-        status: "planned",
-      })
-      .select("id")
-      .single();
-
-    if (tripErr || !trip) {
-      return NextResponse.json({ error: tripErr?.message ?? "Failed to create vehicle split" }, { status: 400 });
+    const owned = await verifyConsignmentOwnership(task.consignment_id as string);
+    if (
+      orgRole !== "owner" &&
+      orgRole !== "manager" &&
+      owned?.project_manager_id !== user.id
+    ) {
+      return NextResponse.json(
+        { error: "Only PM or Trader Owner can delegate loading tasks" },
+        { status: 403 }
+      );
     }
 
-    const { error: allocErr } = await adminClient.from("trip_item_allocations").insert(
-      data.allocations.map((a) => ({
-        trip_id: trip.id,
-        consignment_item_id: a.consignment_item_id,
-        allocated_qty: a.allocated_qty,
-      }))
-    );
-
-    if (allocErr) {
-      await adminClient.from("trips").delete().eq("id", trip.id);
-      return NextResponse.json({ error: allocErr.message }, { status: 400 });
-    }
-
-    return NextResponse.json({ success: true, trip_id: trip.id });
+    const { error } = await adminClient
+      .from("loading_tasks")
+      .update({ assigned_to: data.assigned_to, updated_at: new Date().toISOString() })
+      .eq("id", data.task_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true });
   }
 
   if (data.action === "create_loading_task") {
     const owned = await verifyConsignmentOwnership(data.consignment_id);
     if (!owned) {
-      return NextResponse.json({ error: "Consignment not found in your organization" }, { status: 404 });
+      return NextResponse.json({ error: "Consignment not found" }, { status: 404 });
     }
     if (orgRole !== "owner" && orgRole !== "manager" && owned.project_manager_id !== user.id) {
-      return NextResponse.json({ error: "Only PM or Trader Owner can delegate loading tasks" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Only PM or Trader Owner can delegate loading tasks" },
+        { status: 403 }
+      );
     }
 
     const { data: inserted, error: ltErr } = await adminClient
@@ -260,73 +264,57 @@ export async function POST(req: Request) {
       .single();
 
     if (ltErr || !inserted) {
-      return NextResponse.json({ error: ltErr?.message ?? "Failed to create loading task" }, { status: 400 });
+      return NextResponse.json(
+        { error: ltErr?.message ?? "Failed to create loading task" },
+        { status: 400 }
+      );
     }
 
     return NextResponse.json({ success: true, task_id: inserted.id });
   }
 
-  if (data.action === "submit_employee_loading") {
-    const { data: task, error: taskErr } = await adminClient
-      .from("loading_tasks")
-      .select("id, organization_id, assigned_to, trip_id, consignment_item_id")
-      .eq("id", data.task_id)
-      .maybeSingle();
+  if (data.action === "submit_loading_task_evidence") {
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc(
+      "submit_loading_task_evidence",
+      {
+        p_task_id: data.task_id,
+        p_video_drive_id: data.video_drive_id,
+        p_items: data.items,
+        p_remarks: data.remarks || null,
+      }
+    );
 
-    if (taskErr || !task || task.organization_id !== organizationId) {
-      return NextResponse.json({ error: "Loading task not found" }, { status: 404 });
-    }
-
-    if (orgRole === "staff" && task.assigned_to && task.assigned_to !== user.id) {
-      return NextResponse.json({ error: "You can only submit loading tasks assigned to you" }, { status: 403 });
-    }
-
-    const { error: updErr } = await adminClient
-      .from("loading_tasks")
-      .update({
-        loaded_qty: data.loaded_qty,
-        drive_file_id: data.drive_file_id || null,
-        remarks: data.remarks || null,
-        status: "loaded",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", data.task_id);
-
-    if (updErr) {
-      return NextResponse.json({ error: updErr.message }, { status: 500 });
-    }
-
-    if (task.trip_id && task.consignment_item_id) {
-      await adminClient
-        .from("trip_item_allocations")
-        .update({
-          loaded_qty: data.loaded_qty,
-          loaded_by: user.id,
-          loaded_at: new Date().toISOString(),
-        })
-        .eq("trip_id", task.trip_id)
-        .eq("consignment_item_id", task.consignment_item_id);
-    }
-
-    return NextResponse.json({ success: true });
-  }
-
-  if (data.action === "pm_submit_loading") {
-    const { data: rpcRes, error: rpcErr } = await supabase.rpc("pm_submit_consignment_loading", {
-      p_consignment_id: data.consignment_id,
-    });
     if (rpcErr) {
       return NextResponse.json({ error: rpcErr.message }, { status: 400 });
     }
+
     return NextResponse.json(rpcRes);
   }
 
-  // trader_approve_loading
-  const { data: rpcRes, error: rpcErr } = await supabase.rpc("trader_approve_loading", {
-    p_consignment_id: data.consignment_id,
-  });
-  if (rpcErr) {
-    return NextResponse.json({ error: rpcErr.message }, { status: 400 });
+  // submit_consignment
+  const owned = await verifyConsignmentOwnership(data.consignment_id);
+  if (!owned) {
+    return NextResponse.json({ error: "Consignment not found" }, { status: 404 });
   }
-  return NextResponse.json(rpcRes);
+
+  const { data: stepRows } = await adminClient
+    .from("consignment_steps")
+    .select("step_key, status")
+    .eq("consignment_id", data.consignment_id);
+
+  const pending = (stepRows ?? []).filter((s) => s.status !== "completed");
+  if (pending.length > 0) {
+    return NextResponse.json(
+      { error: `Complete all steps before submitting (pending: ${pending.map((s) => s.step_key).join(", ")})` },
+      { status: 400 }
+    );
+  }
+
+  const { error: subErr } = await adminClient
+    .from("consignments")
+    .update({ status: "submitted", updated_at: new Date().toISOString() })
+    .eq("id", data.consignment_id);
+
+  if (subErr) return NextResponse.json({ error: subErr.message }, { status: 500 });
+  return NextResponse.json({ success: true });
 }

@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const submitReceiptSchema = z.object({
   action: z.literal("submit_receipt"),
   consignment_id: z.string().uuid(),
+  trip_id: z.string().uuid().optional().nullable(),
   notes: z.string().trim().optional().nullable(),
   idempotency_key: z.string().trim().optional().nullable(),
   evidence_drive_id: z.string().trim().optional().nullable(),
@@ -126,7 +127,8 @@ export async function GET() {
         `
         id, consignment_number, status, vehicle_number, created_at,
         supply_packages!inner(id, project_id, vendor_org_id, projects(id, name, code)),
-        consignment_items(id, product_id, item_name, unit, requested_qty, loaded_qty, received_qty)
+        consignment_items(id, product_id, item_name, unit, requested_qty, loaded_qty, received_qty),
+        trips(id, shipment_number, vehicle_number, vehicle_label, status, trip_item_allocations(id, consignment_item_id, allocated_qty, loaded_qty, received_qty))
       `
       )
       .eq("supply_packages.vendor_org_id", organizationId)
@@ -221,6 +223,7 @@ export async function POST(req: Request) {
       p_notes: data.notes ?? null,
       p_idempotency_key: data.idempotency_key ?? null,
       p_evidence_drive_id: data.evidence_drive_id ?? null,
+      p_trip_id: data.trip_id ?? null,
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ success: true, receipt_id: receiptId });

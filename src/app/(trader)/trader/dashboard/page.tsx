@@ -51,6 +51,15 @@ export default function TraderDashboardPage() {
       consignments: { id: string; consignment_number: string } | null;
     }>
   >([]);
+  const [myLoadingTasks, setMyLoadingTasks] = useState<
+    Array<{
+      id: string;
+      consignment_id: string;
+      title: string;
+      vehicle_label: string | null;
+      consignments: { id: string; consignment_number: string } | null;
+    }>
+  >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,6 +79,9 @@ export default function TraderDashboardPage() {
       setSummary(data);
       if (stepsRes?.mySteps) {
         setMySteps(stepsRes.mySteps);
+      }
+      if (stepsRes?.myLoadingTasks) {
+        setMyLoadingTasks(stepsRes.myLoadingTasks);
       }
     } catch (err) {
       setError(
@@ -163,15 +175,36 @@ export default function TraderDashboardPage() {
         </div>
       </section>
 
-      {/* My Assigned Consignment Steps */}
-      {mySteps.length > 0 && (
+      {/* My Assigned Consignment Steps & Loading Tasks */}
+      {(mySteps.length > 0 || myLoadingTasks.length > 0) && (
         <section className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-bold text-amber-950">
-              My Assigned Consignment Steps ({mySteps.length})
+              My Assigned Tasks ({mySteps.length + myLoadingTasks.length})
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {myLoadingTasks.map((lt) => {
+              const cNum = lt.consignments?.consignment_number || "";
+              return (
+                <Link
+                  key={lt.id}
+                  href={`/trader/consignments/${cNum}?step=loading`}
+                  className="flex items-center justify-between rounded-2xl border border-amber-200 bg-white px-4 py-3 text-xs hover:border-amber-400 transition"
+                >
+                  <div>
+                    <p className="font-mono font-bold text-zinc-900">{cNum}</p>
+                    <p className="text-zinc-700 font-semibold mt-0.5">{lt.title}</p>
+                    {lt.vehicle_label && (
+                      <p className="text-zinc-500 text-[11px]">{lt.vehicle_label}</p>
+                    )}
+                  </div>
+                  <span className="rounded-full bg-emerald-600 px-3 py-1 font-semibold text-white">
+                    Load &amp; Record
+                  </span>
+                </Link>
+              );
+            })}
             {mySteps.map((st) => {
               const cNum = st.consignments?.consignment_number || "";
               return (

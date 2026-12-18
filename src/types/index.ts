@@ -138,6 +138,39 @@ export type VehicleType =
   | "Closed Container"
   | "Other";
 
+export interface ShipmentItemAllocation {
+  consignmentItemId: string;
+  itemName?: string;
+  unit?: string;
+  requestedQty?: number;
+  allocatedQty: number;
+  loadedQty?: number;
+  receivedQty?: number;
+}
+
+export interface ConsignmentShipment {
+  id?: string;
+  shipmentNumber: number;
+  vehicleLabel?: string;
+  vehicleNumber: string;
+  vehicleType?: VehicleType;
+  capacityTons?: number;
+  vehiclePhotoDriveId?: string;
+  externalTrackingProvider?: string;
+  externalTrackingUrl?: string;
+  driverId?: string | null;
+  driverName?: string;
+  driverPhone?: string;
+  driverEmail?: string;
+  driverDlNo?: string;
+  driverDlExpiry?: string;
+  driverDlPhotoDriveId?: string;
+  loadingVideoDriveId?: string;
+  loadingRemarks?: string;
+  status?: string;
+  allocations: ShipmentItemAllocation[];
+}
+
 export interface Vehicle {
   registrationNumber: string;
   vehicleType: VehicleType;

@@ -6,10 +6,9 @@ import { provisionOrResolveDriver } from "@/lib/supabase/provisionDriver";
 
 const STEP_DEFS = [
   { key: "products", label: "1. Products & Quantities" },
-  { key: "eway_bill", label: "2. E-Way Bill Upload" },
-  { key: "driver", label: "3. Driver Details" },
-  { key: "vehicle", label: "4. Vehicle & Tracking Link" },
-  { key: "loading_video", label: "5. Loading Video & Verification" },
+  { key: "shipments", label: "2. Shipments, Vehicles & Drivers" },
+  { key: "loading", label: "3. Warehouse Loading & Video" },
+  { key: "eway_bill", label: "4. E-Way Bill Upload" },
 ] as const;
 
 const createConsignmentSchema = z.object({
@@ -29,12 +28,52 @@ const createConsignmentSchema = z.object({
   step_assignments: z.record(z.string(), z.string().uuid().nullable()).optional(),
 });
 
+const shipmentInputSchema = z.object({
+  id: z.string().uuid().optional().nullable(),
+  shipment_number: z.number().int().positive(),
+  vehicle_label: z.string().trim().optional().nullable(),
+  vehicle_number: z.string().trim().min(2, "Vehicle registration number is required"),
+  vehicle_type: z.string().trim().optional().nullable(),
+  capacity_tons: z.number().positive().optional().nullable(),
+  vehicle_photo_drive_id: z.string().trim().optional().nullable(),
+  external_tracking_provider: z.string().trim().optional().nullable(),
+  external_tracking_url: z.string().trim().optional().nullable(),
+  driver_id: z.string().uuid().optional().nullable(),
+  driver_name: z.string().trim().optional().nullable(),
+  driver_phone: z.string().trim().optional().nullable(),
+  driver_email: z.string().trim().optional().nullable(),
+  driver_dl_no: z.string().trim().optional().nullable(),
+  driver_dl_expiry: z.string().trim().optional().nullable(),
+  driver_dl_photo_drive_id: z.string().trim().optional().nullable(),
+  allocations: z
+    .array(
+      z.object({
+        consignment_item_id: z.string().uuid(),
+        allocated_qty: z.number().int().min(0),
+      })
+    )
+    .min(1, "Each shipment must allocate at least one product"),
+});
+
 const patchSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("assign_step"),
     consignment_id: z.string().uuid(),
-    step_key: z.enum(["products", "eway_bill", "driver", "vehicle", "loading_video"]),
+    step_key: z.enum([
+      "products",
+      "shipments",
+      "loading",
+      "eway_bill",
+      "driver",
+      "vehicle",
+      "loading_video",
+    ]),
     assigned_to: z.string().uuid().nullable(),
+  }),
+  z.object({
+    action: z.literal("save_shipments"),
+    consignment_id: z.string().uuid(),
+    shipments: z.array(shipmentInputSchema).min(1, "At least one shipment is required"),
   }),
   z.object({
     action: z.literal("complete_step"),
@@ -91,7 +130,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const consignmentIdOrNum = searchParams.get("consignmentId");
 
-  const [myStepsRes, membersRes] = await Promise.all([
+  const [myStepsRes, myLoadingRes, membersRes, driverRolesRes] = await Promise.all([
     ctx.adminClient
       .from("consignment_steps")
       .select(
@@ -102,11 +141,45 @@ export async function GET(req: Request) {
       .neq("status", "completed")
       .order("updated_at", { ascending: false }),
     ctx.adminClient
+      .from("loading_tasks")
+      .select(
+        "id, consignment_id, trip_id, title, status, vehicle_label, assigned_to, consignments!inner(id, consignment_number, status), trips(shipment_number, vehicle_number)"
+      )
+      .eq("organization_id", ctx.organizationId)
+      .eq("assigned_to", ctx.user.id)
+      .in("status", ["pending", "in_progress", "recheck_required"])
+      .order("created_at", { ascending: false }),
+    ctx.adminClient
       .from("organization_members")
-      .select("user_id, org_role, profiles(id, full_name, email)")
+      .select("user_id, org_role, profiles(id, full_name, email, phone)")
       .eq("organization_id", ctx.organizationId)
       .eq("status", "active"),
+    ctx.adminClient
+      .from("user_roles")
+      .select("user_id, profiles(id, full_name, email, phone)")
+      .eq("role", "driver")
+      .eq("status", "active"),
   ]);
+
+  const driverIds = (driverRolesRes.data ?? []).map((d) => d.user_id as string);
+  const trackingMap = new Map<string, { vehicle_number: string | null }>();
+  if (driverIds.length > 0) {
+    const { data: trRows } = await ctx.adminClient
+      .from("driver_tracking")
+      .select("driver_id, vehicle_number")
+      .in("driver_id", driverIds);
+    for (const tr of trRows ?? []) {
+      trackingMap.set(tr.driver_id as string, {
+        vehicle_number: tr.vehicle_number as string | null,
+      });
+    }
+  }
+
+  const drivers = (driverRolesRes.data ?? []).map((d) => ({
+    user_id: d.user_id as string,
+    profiles: d.profiles,
+    vehicle_number: trackingMap.get(d.user_id as string)?.vehicle_number ?? null,
+  }));
 
   let consignment = null;
   let steps: unknown[] = [];
@@ -116,7 +189,7 @@ export async function GET(req: Request) {
     const q = ctx.adminClient
       .from("consignments")
       .select(
-        "*, consignment_items(*), supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code))"
+        "*, consignment_items(*), trips(*, trip_item_allocations(*)), loading_tasks(*), eway_bill_documents(*), supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code))"
       )
       .eq("supply_packages.trader_org_id", ctx.organizationId);
 
@@ -138,7 +211,9 @@ export async function GET(req: Request) {
     currentUserId: ctx.user.id,
     orgRole: ctx.orgRole,
     mySteps: myStepsRes.data ?? [],
+    myLoadingTasks: myLoadingRes.data ?? [],
     members: membersRes.data ?? [],
+    drivers,
     consignment,
     steps,
   });
@@ -220,21 +295,24 @@ export async function POST(req: Request) {
 
   const consignmentId = inserted.id as string;
 
-  const { error: itemsErr } = await ctx.adminClient.from("consignment_items").insert(
-    data.items.map((item) => ({
-      consignment_id: consignmentId,
-      product_id: item.productId && /^[0-9a-f-]{36}$/i.test(item.productId) ? item.productId : null,
-      item_name: item.productName,
-      unit: item.unit || "Nos",
-      requested_qty: item.plannedQuantity,
-      loaded_qty: 0,
-      verified_qty: 0,
-    }))
-  );
+  const { data: insertedItems, error: itemsErr } = await ctx.adminClient
+    .from("consignment_items")
+    .insert(
+      data.items.map((item) => ({
+        consignment_id: consignmentId,
+        product_id: item.productId && /^[0-9a-f-]{36}$/i.test(item.productId) ? item.productId : null,
+        item_name: item.productName,
+        unit: item.unit || "Nos",
+        requested_qty: item.plannedQuantity,
+        loaded_qty: 0,
+        verified_qty: 0,
+      }))
+    )
+    .select("id, item_name, requested_qty");
 
-  if (itemsErr) {
+  if (itemsErr || !insertedItems) {
     await ctx.adminClient.from("consignments").delete().eq("id", consignmentId);
-    return NextResponse.json({ error: itemsErr.message }, { status: 500 });
+    return NextResponse.json({ error: itemsErr?.message ?? "Item insert failed" }, { status: 500 });
   }
 
   const now = new Date().toISOString();
@@ -255,6 +333,40 @@ export async function POST(req: Request) {
   if (stepsErr) {
     await ctx.adminClient.from("consignments").delete().eq("id", consignmentId);
     return NextResponse.json({ error: stepsErr.message }, { status: 500 });
+  }
+
+  // Seed default Shipment #1 (100% items allocated) + initial loading task
+  const { data: defaultTrip } = await ctx.adminClient
+    .from("trips")
+    .insert({
+      consignment_id: consignmentId,
+      shipment_number: 1,
+      vehicle_label: "Shipment #1",
+      vehicle_number: "PENDING-1",
+      status: "planned",
+    })
+    .select("id")
+    .single();
+
+  if (defaultTrip) {
+    await ctx.adminClient.from("trip_item_allocations").insert(
+      insertedItems.map((it) => ({
+        trip_id: defaultTrip.id,
+        consignment_item_id: it.id,
+        allocated_qty: it.requested_qty,
+        loaded_qty: 0,
+      }))
+    );
+
+    await ctx.adminClient.from("loading_tasks").insert({
+      consignment_id: consignmentId,
+      organization_id: ctx.organizationId,
+      trip_id: defaultTrip.id,
+      vehicle_label: "Shipment #1",
+      title: `Load Shipment #1 (${consignmentNumber})`,
+      status: "pending",
+      assigned_to: data.step_assignments?.loading || null,
+    });
   }
 
   return NextResponse.json({
@@ -288,7 +400,9 @@ export async function PATCH(req: Request) {
   const data = parsed.data;
   const { data: consRow } = await ctx.adminClient
     .from("consignments")
-    .select("id, project_manager_id, draft_payload, supply_packages!inner(trader_org_id)")
+    .select(
+      "id, consignment_number, status, project_manager_id, draft_payload, consignment_items(id, item_name, requested_qty, loaded_qty), supply_packages!inner(id, project_id, trader_org_id)"
+    )
     .eq("id", data.consignment_id)
     .maybeSingle();
 
@@ -323,31 +437,283 @@ export async function PATCH(req: Request) {
       .eq("step_key", data.step_key);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    if (data.step_key === "loading" && data.assigned_to) {
+      await ctx.adminClient
+        .from("loading_tasks")
+        .update({ assigned_to: data.assigned_to, updated_at: now })
+        .eq("consignment_id", data.consignment_id)
+        .is("assigned_to", null)
+        .eq("status", "pending");
+    }
+
     return NextResponse.json({ success: true });
   }
 
-  if (data.action === "complete_step") {
-    const { error: stepErr } = await ctx.adminClient
-      .from("consignment_steps")
-      .update({
-        status: "completed",
-        completed_by: ctx.user.id,
-        completed_at: now,
-        step_data: data.step_data,
-        updated_at: now,
-      })
+  if (data.action === "save_shipments") {
+    const items = (consRow.consignment_items ?? []) as Array<{
+      id: string;
+      item_name: string;
+      requested_qty: number;
+    }>;
+
+    // 1. Validate total allocated quantity matches requested_qty 100% per item
+    const allocTotals = new Map<string, number>();
+    for (const sh of data.shipments) {
+      const hasPositive = sh.allocations.some((a) => a.allocated_qty > 0);
+      if (!hasPositive) {
+        return NextResponse.json(
+          { error: `Shipment #${sh.shipment_number} must allocate at least one product (> 0)` },
+          { status: 400 }
+        );
+      }
+      if (!sh.driver_id && !(sh.driver_name && sh.driver_name.trim().length >= 2)) {
+        return NextResponse.json(
+          { error: `Shipment #${sh.shipment_number} requires a selected or new Driver` },
+          { status: 400 }
+        );
+      }
+      if (
+        sh.external_tracking_url &&
+        sh.external_tracking_url.trim().length > 0 &&
+        !/^https:\/\//i.test(sh.external_tracking_url.trim())
+      ) {
+        return NextResponse.json(
+          { error: `Shipment #${sh.shipment_number} external tracking URL must start with https://` },
+          { status: 400 }
+        );
+      }
+      for (const a of sh.allocations) {
+        allocTotals.set(
+          a.consignment_item_id,
+          (allocTotals.get(a.consignment_item_id) ?? 0) + a.allocated_qty
+        );
+      }
+    }
+
+    for (const it of items) {
+      const totalAlloc = allocTotals.get(it.id) ?? 0;
+      if (totalAlloc !== it.requested_qty) {
+        return NextResponse.json(
+          {
+            error: `Item "${it.item_name}" has ${totalAlloc} allocated across shipments, but ${it.requested_qty} is requested. Allocate 100% of every product.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    // 2. Fetch existing planned trips to reconcile safely
+    const { data: existingTrips } = await ctx.adminClient
+      .from("trips")
+      .select("id, status")
       .eq("consignment_id", data.consignment_id)
-      .eq("step_key", data.step_key);
+      .eq("status", "planned");
 
-    if (stepErr) return NextResponse.json({ error: stepErr.message }, { status: 500 });
+    const existingIds = new Set((existingTrips ?? []).map((t) => t.id as string));
+    const keptIds = new Set<string>();
+    const savedTripSummaries: Array<{
+      id: string;
+      shipment_number: number;
+      vehicle_number: string;
+      driver_id: string;
+    }> = [];
 
+    // Resolve and provision drivers cleanly (deduping identical new driver names in the same payload)
+    const resolvedDriverByKey = new Map<string, string>();
+
+    for (const sh of [...data.shipments].sort((a, b) => a.shipment_number - b.shipment_number)) {
+      let driverId = sh.driver_id || null;
+      const vehReg = sh.vehicle_number.trim().toUpperCase();
+
+      if (!driverId && sh.driver_name) {
+        const key = `${sh.driver_name.trim().toLowerCase()}|${(sh.driver_phone || "").trim()}|${(sh.driver_email || "").trim().toLowerCase()}`;
+        if (resolvedDriverByKey.has(key)) {
+          driverId = resolvedDriverByKey.get(key)!;
+        } else {
+          const prov = await provisionOrResolveDriver({
+            adminClient: ctx.adminClient,
+            organizationId: ctx.organizationId,
+            name: sh.driver_name.trim(),
+            phone: sh.driver_phone?.trim() || null,
+            email: sh.driver_email?.trim() || null,
+            vehicleNumber: vehReg,
+          });
+          driverId = prov.driverId;
+          resolvedDriverByKey.set(key, driverId);
+        }
+      }
+
+      if (!driverId) {
+        return NextResponse.json(
+          { error: `Could not resolve driver for Shipment #${sh.shipment_number}` },
+          { status: 400 }
+        );
+      }
+
+      const label = sh.vehicle_label?.trim() || `Shipment #${sh.shipment_number}`;
+      const tripPatch = {
+        consignment_id: data.consignment_id,
+        shipment_number: sh.shipment_number,
+        vehicle_label: label,
+        vehicle_number: vehReg,
+        vehicle_type: sh.vehicle_type?.trim() || "Mini Truck",
+        capacity_tons: sh.capacity_tons ?? null,
+        vehicle_photo_drive_id: sh.vehicle_photo_drive_id?.trim() || null,
+        external_tracking_provider: sh.external_tracking_provider?.trim() || null,
+        external_tracking_url: sh.external_tracking_url?.trim() || null,
+        driver_id: driverId,
+        driver_dl_no: sh.driver_dl_no?.trim().toUpperCase() || null,
+        driver_dl_expiry: sh.driver_dl_expiry?.trim() || null,
+        driver_dl_photo_drive_id: sh.driver_dl_photo_drive_id?.trim() || null,
+        status: "planned",
+        updated_at: now,
+      };
+
+      let tripId: string;
+      if (sh.id && existingIds.has(sh.id)) {
+        const { error: updErr } = await ctx.adminClient
+          .from("trips")
+          .update(tripPatch)
+          .eq("id", sh.id);
+        if (updErr) {
+          return NextResponse.json({ error: updErr.message }, { status: 400 });
+        }
+        tripId = sh.id;
+        keptIds.add(tripId);
+      } else {
+        const { data: insTrip, error: insTripErr } = await ctx.adminClient
+          .from("trips")
+          .insert(tripPatch)
+          .select("id")
+          .single();
+        if (insTripErr || !insTrip) {
+          return NextResponse.json(
+            { error: insTripErr?.message ?? "Failed to save shipment" },
+            { status: 400 }
+          );
+        }
+        tripId = insTrip.id as string;
+        keptIds.add(tripId);
+      }
+
+      // Sync trip_item_allocations for this trip
+      await ctx.adminClient.from("trip_item_allocations").delete().eq("trip_id", tripId);
+      const positiveAllocs = sh.allocations.filter((a) => a.allocated_qty > 0);
+      const { error: allocErr } = await ctx.adminClient
+        .from("trip_item_allocations")
+        .insert(
+          positiveAllocs.map((a) => ({
+            trip_id: tripId,
+            consignment_item_id: a.consignment_item_id,
+            allocated_qty: a.allocated_qty,
+            loaded_qty: 0,
+          }))
+        );
+      if (allocErr) {
+        return NextResponse.json({ error: allocErr.message }, { status: 400 });
+      }
+
+      // Ensure at least one loading_task exists for this shipment
+      const { data: existingTasks } = await ctx.adminClient
+        .from("loading_tasks")
+        .select("id")
+        .eq("trip_id", tripId);
+
+      if (!existingTasks || existingTasks.length === 0) {
+        await ctx.adminClient.from("loading_tasks").insert({
+          consignment_id: data.consignment_id,
+          organization_id: ctx.organizationId,
+          trip_id: tripId,
+          vehicle_label: `${label} (${vehReg})`,
+          title: `Load ${label} · ${vehReg}`,
+          status: "pending",
+        });
+      } else {
+        await ctx.adminClient
+          .from("loading_tasks")
+          .update({ vehicle_label: `${label} (${vehReg})`, updated_at: now })
+          .eq("trip_id", tripId);
+      }
+
+      savedTripSummaries.push({
+        id: tripId,
+        shipment_number: sh.shipment_number,
+        vehicle_number: vehReg,
+        driver_id: driverId,
+      });
+    }
+
+    // Delete any removed planned shipments
+    const toRemove = [...existingIds].filter((id) => !keptIds.has(id));
+    if (toRemove.length > 0) {
+      await ctx.adminClient.from("loading_tasks").delete().in("trip_id", toRemove);
+      await ctx.adminClient.from("trips").delete().in("id", toRemove).eq("status", "planned");
+    }
+
+    // Mark shipments step completed and mirror primary vehicle/driver onto consignment summary
+    const primary = savedTripSummaries[0];
+    await Promise.all([
+      ctx.adminClient
+        .from("consignments")
+        .update({
+          vehicle_number: primary?.vehicle_number ?? null,
+          driver_id: primary?.driver_id ?? null,
+          updated_at: now,
+        })
+        .eq("id", data.consignment_id),
+      ctx.adminClient
+        .from("consignment_steps")
+        .update({
+          status: "completed",
+          completed_by: ctx.user.id,
+          completed_at: now,
+          step_data: { shipmentCount: savedTripSummaries.length, shipments: savedTripSummaries },
+          updated_at: now,
+        })
+        .eq("consignment_id", data.consignment_id)
+        .eq("step_key", "shipments"),
+    ]);
+
+    return NextResponse.json({ success: true, shipments: savedTripSummaries });
+  }
+
+  if (data.action === "complete_step") {
     const prevPayload = (consRow.draft_payload as Record<string, unknown> | null) ?? {};
     const consPatch: Record<string, unknown> = { updated_at: now };
 
     if (data.step_key === "eway_bill") {
-      consPatch.eway_bill_no = data.step_data.ewayBillNumber || null;
-      consPatch.eway_bill_drive_id = data.step_data.fileAssetId || null;
-      consPatch.draft_payload = { ...prevPayload, ewayBill: data.step_data };
+      const ewayBills = Array.isArray(data.step_data.ewayBills)
+        ? (data.step_data.ewayBills as Array<Record<string, unknown>>)
+        : [data.step_data];
+
+      const primaryDoc = ewayBills[0] ?? {};
+      consPatch.eway_bill_no = primaryDoc.ewayBillNumber || null;
+      consPatch.eway_bill_drive_id = primaryDoc.fileAssetId || null;
+      consPatch.draft_payload = { ...prevPayload, ewayBill: primaryDoc, ewayBills };
+
+      // Upsert into eway_bill_documents cleanly
+      await ctx.adminClient
+        .from("eway_bill_documents")
+        .delete()
+        .eq("consignment_id", data.consignment_id);
+
+      const docsToInsert = ewayBills
+        .filter((d) => Boolean(d.fileAssetId) || Boolean(d.ewayBillNumber))
+        .map((d) => ({
+          project_id: sp.project_id as string,
+          consignment_id: data.consignment_id,
+          trip_id: d.tripId ? String(d.tripId) : null,
+          organization_id: ctx.organizationId,
+          document_number: String(d.ewayBillNumber || ""),
+          drive_file_id: String(d.fileAssetId || ""),
+          file_name: String(d.fileName || `eway-${d.ewayBillNumber || "doc"}.pdf`),
+          uploaded_by: ctx.user.id,
+        }));
+
+      if (docsToInsert.length > 0) {
+        await ctx.adminClient.from("eway_bill_documents").insert(docsToInsert);
+      }
     } else if (data.step_key === "driver") {
       const drvName = String(data.step_data.name || "").trim();
       const drvPhone = data.step_data.phone ? String(data.step_data.phone).trim() : null;
@@ -371,15 +737,50 @@ export async function PATCH(req: Request) {
       consPatch.draft_payload = { ...prevPayload, loadingProof: data.step_data };
     }
 
-    await ctx.adminClient
-      .from("consignments")
-      .update(consPatch)
-      .eq("id", data.consignment_id);
+    const { error: stepErr } = await ctx.adminClient
+      .from("consignment_steps")
+      .update({
+        status: "completed",
+        completed_by: ctx.user.id,
+        completed_at: now,
+        step_data: data.step_data,
+        updated_at: now,
+      })
+      .eq("consignment_id", data.consignment_id)
+      .eq("step_key", data.step_key);
+
+    if (stepErr) return NextResponse.json({ error: stepErr.message }, { status: 500 });
+
+    await ctx.adminClient.from("consignments").update(consPatch).eq("id", data.consignment_id);
 
     return NextResponse.json({ success: true });
   }
 
-  // submit_consignment
+  // submit_consignment — verify all steps completed & loaded items > 0
+  const { data: stepRows } = await ctx.adminClient
+    .from("consignment_steps")
+    .select("step_key, status")
+    .eq("consignment_id", data.consignment_id);
+
+  const incomplete = (stepRows ?? []).filter((s) => s.status !== "completed");
+  if (incomplete.length > 0) {
+    return NextResponse.json(
+      { error: `Complete all steps before submitting (pending: ${incomplete.map((s) => s.step_key).join(", ")})` },
+      { status: 400 }
+    );
+  }
+
+  const totalLoaded = ((consRow.consignment_items ?? []) as Array<{ loaded_qty: number | null }>).reduce(
+    (sum, it) => sum + Number(it.loaded_qty ?? 0),
+    0
+  );
+  if (totalLoaded <= 0) {
+    return NextResponse.json(
+      { error: "At least one item must have loaded quantity > 0 before submitting" },
+      { status: 400 }
+    );
+  }
+
   const { error: subErr } = await ctx.adminClient
     .from("consignments")
     .update({ status: "submitted", updated_at: now })

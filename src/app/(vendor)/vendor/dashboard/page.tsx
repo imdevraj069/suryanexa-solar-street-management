@@ -19,12 +19,22 @@ interface TaskRow {
   installation_evidence?: { id: string; drive_file_id: string | null; remarks: string | null }[];
 }
 interface ConsignmentItemRow { id: string; item_name: string; requested_qty: number; loaded_qty: number | null; }
+interface TripAllocationRow { consignment_item_id: string; allocated_qty: number; loaded_qty: number | null; }
+interface TripRow {
+  id: string;
+  shipment_number: number | null;
+  vehicle_number: string;
+  vehicle_label: string | null;
+  status: string;
+  trip_item_allocations?: TripAllocationRow[];
+}
 interface ConsignmentRow {
   id: string;
   consignment_number: string;
   vehicle_number: string | null;
   status: string;
   consignment_items?: ConsignmentItemRow[];
+  trips?: TripRow[];
 }
 interface DiscrepancyRow {
   id: string;
@@ -109,7 +119,7 @@ export default function VendorDashboardPage() {
       if (pkgIds.length > 0) {
         const { data: consRows } = await supabase
           .from('consignments')
-          .select('id, consignment_number, vehicle_number, status, consignment_items(id, item_name, requested_qty, loaded_qty)')
+          .select('id, consignment_number, vehicle_number, status, consignment_items(id, item_name, requested_qty, loaded_qty), trips(id, shipment_number, vehicle_number, vehicle_label, status, trip_item_allocations(consignment_item_id, allocated_qty, loaded_qty))')
           .in('supply_package_id', pkgIds)
           .order('created_at', { ascending: false });
         const cList = (consRows as unknown as ConsignmentRow[]) ?? [];
@@ -133,14 +143,20 @@ export default function VendorDashboardPage() {
     void loadData();
   }, []);
 
-  function openReceiptModal(c: ConsignmentRow) {
+  function openReceiptModal(c: ConsignmentRow, trip?: TripRow) {
     const initial: Record<string, { received: number; damaged: number }> = {};
-    for (const it of c.consignment_items ?? []) {
+    const targetItems = trip && (trip.trip_item_allocations?.length ?? 0) > 0
+      ? (c.consignment_items ?? []).filter((it) =>
+          trip.trip_item_allocations!.some((al) => al.consignment_item_id === it.id)
+        )
+      : (c.consignment_items ?? []);
+
+    for (const it of targetItems) {
       initial[it.id] = { received: 0, damaged: 0 };
     }
     setReceiptQtyMap(initial);
     setReceiptNotes('');
-    setReceiptTarget(c);
+    setReceiptTarget({ ...c, consignment_items: targetItems, selectedTripId: trip?.id } as ConsignmentRow & { selectedTripId?: string });
   }
 
   async function submitItemWiseReceipt() {
@@ -160,6 +176,7 @@ export default function VendorDashboardPage() {
 
     setSubmittingReceipt(true);
     const supabase = createClient();
+    const selectedTripId = (receiptTarget as ConsignmentRow & { selectedTripId?: string }).selectedTripId ?? null;
     const { error } = await supabase.rpc('submit_delivery_receipt', {
       p_consignment_id: receiptTarget.id,
       p_items: items.map((it) => ({
@@ -168,7 +185,9 @@ export default function VendorDashboardPage() {
         damage_qty: receiptQtyMap[it.id].damaged,
       })),
       p_notes: receiptNotes.trim() || 'Physical unloading receipt submitted by Vendor',
-      p_idempotency_key: `vendor-receipt-${receiptTarget.id}-${Date.now()}`,
+      p_idempotency_key: `vendor-receipt-${receiptTarget.id}-${selectedTripId ?? 'all'}-${Date.now()}`,
+      p_evidence_drive_id: null,
+      p_trip_id: selectedTripId,
     });
     setSubmittingReceipt(false);
 
@@ -267,19 +286,44 @@ export default function VendorDashboardPage() {
               <p className="text-sm text-slate-500">No incoming consignments assigned yet.</p>
             ) : (
               <div className="divide-y divide-slate-100">
-                {consignments.map((c) => (
-                  <div key={c.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
-                    <div>
-                      <span className="font-semibold text-slate-900">{c.consignment_number}</span>
-                      <span className="text-slate-500 ml-2">Vehicle: {c.vehicle_number || 'Pending'} · Status: {c.status}</span>
+                {consignments.map((c) => {
+                  const receivableTrips = (c.trips ?? []).filter((t) =>
+                    ['assigned', 'active', 'completed'].includes(t.status)
+                  );
+                  return (
+                    <div key={c.id} className="py-3 space-y-2 text-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <span className="font-semibold text-slate-900">{c.consignment_number}</span>
+                          <span className="text-slate-500 ml-2">Vehicle: {c.vehicle_number || 'Pending'} · Status: {c.status} · Shipments: {c.trips?.length ?? 0}</span>
+                        </div>
+                        {receivableTrips.length === 0 && ['cleared', 'in_transit', 'partially_received'].includes(c.status) && (
+                          <button onClick={() => openReceiptModal(c)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">
+                            Inspect &amp; Record Receipt
+                          </button>
+                        )}
+                      </div>
+                      {receivableTrips.length > 0 && ['cleared', 'in_transit', 'partially_received'].includes(c.status) && (
+                        <div className="pl-3 border-l-2 border-slate-200 space-y-1.5">
+                          {receivableTrips.map((tr) => (
+                            <div key={tr.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <span className="text-slate-700">
+                                <b>{tr.vehicle_label || `Shipment #${tr.shipment_number ?? 1}`}</b> · {tr.vehicle_number} · Status: <b>{tr.status}</b>
+                              </span>
+                              {tr.status !== 'completed' ? (
+                                <button onClick={() => openReceiptModal(c, tr)} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-medium">
+                                  Record Receipt (Shipment #{tr.shipment_number ?? 1})
+                                </button>
+                              ) : (
+                                <span className="text-emerald-700 font-semibold">Received ✓</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    {['cleared', 'in_transit'].includes(c.status) && (
-                      <button onClick={() => openReceiptModal(c)} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">
-                        Inspect &amp; Record Receipt
-                      </button>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

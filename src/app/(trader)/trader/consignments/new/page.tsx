@@ -162,8 +162,8 @@ function NewConsignmentWizardContent() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create consignment");
       await discardDraft();
-      toast.success(`Consignment ${json.consignment_number} created! You can now assign steps or continue.`);
-      router.push(`/trader/consignments/${json.consignment_number}`);
+      toast.success(`Consignment ${json.consignment_number} created! Next: configure Shipments & Drivers.`);
+      router.push(`/trader/consignments/${json.consignment_number}?step=shipments`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to create consignment");
     } finally {
@@ -189,8 +189,7 @@ function NewConsignmentWizardContent() {
             New Consignment
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
-            Complete all 5 steps to record loading proof and submit for Surya
-            Sangam verification.
+            Select target project and products to start consignment execution, then configure Shipments, Loading, and E-Way Bill in sequence.
           </p>
         </div>
 

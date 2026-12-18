@@ -194,11 +194,10 @@ export const CONSIGNMENT_STATUS_META: Record<
 
 export const WIZARD_STEPS = [
   { step: 1, title: "Products", shortTitle: "Products" },
-  { step: 2, title: "E-Way Bill", shortTitle: "E-Way Bill" },
-  { step: 3, title: "Driver", shortTitle: "Driver" },
-  { step: 4, title: "Vehicle", shortTitle: "Vehicle" },
-  { step: 5, title: "Loading Proof", shortTitle: "Video & Load" },
-  { step: 6, title: "Review", shortTitle: "Review" },
+  { step: 2, title: "Shipments & Drivers", shortTitle: "Shipments" },
+  { step: 3, title: "Warehouse Loading", shortTitle: "Loading" },
+  { step: 4, title: "E-Way Bill", shortTitle: "E-Way Bill" },
+  { step: 5, title: "Submit Dispatch", shortTitle: "Submit" },
 ] as const;
 
 export const INSTALLATION_STAGES: Array<{
