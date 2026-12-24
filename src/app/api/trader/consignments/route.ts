@@ -253,7 +253,19 @@ export async function GET(req: Request) {
         .from("consignment_steps")
         .select("*")
         .eq("consignment_id", cRow.id);
-      steps = sRows ?? [];
+      const STEP_ORDER: Record<string, number> = {
+        products: 1,
+        shipments: 2,
+        loading: 3,
+        checklist: 4,
+        eway_bill: 5,
+        driver: 6,
+        vehicle: 7,
+        loading_video: 8,
+      };
+      steps = [...(sRows ?? [])].sort(
+        (a, b) => (STEP_ORDER[String(a.step_key)] ?? 99) - (STEP_ORDER[String(b.step_key)] ?? 99)
+      );
     }
   }
 

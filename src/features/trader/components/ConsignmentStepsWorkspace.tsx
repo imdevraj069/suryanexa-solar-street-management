@@ -120,7 +120,19 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
         setTrips((json.consignment.trips || []) as ExistingTripRecord[]);
         setLoadingTasks((json.consignment.loading_tasks || []) as LoadingTaskItem[]);
 
-        const stepList = (json.steps || []) as StepRow[];
+        const STEP_ORDER: Record<string, number> = {
+          products: 1,
+          shipments: 2,
+          loading: 3,
+          checklist: 4,
+          eway_bill: 5,
+          driver: 6,
+          vehicle: 7,
+          loading_video: 8,
+        };
+        const stepList = [...((json.steps || []) as StepRow[])].sort(
+          (a, b) => (STEP_ORDER[a.step_key] ?? 99) - (STEP_ORDER[b.step_key] ?? 99)
+        );
         setSteps(stepList);
 
         const ewayStep = stepList.find((s) => s.step_key === "eway_bill");
