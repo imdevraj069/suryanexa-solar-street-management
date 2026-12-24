@@ -86,6 +86,22 @@ const patchSchema = z.discriminatedUnion("action", [
     consignment_id: z.string().uuid(),
   }),
   z.object({
+    action: z.literal("save_dispatch_checklist"),
+    consignment_id: z.string().uuid(),
+    checklist: z
+      .array(
+        z.object({
+          key: z.string().min(1),
+          label: z.string().min(1),
+          drive_file_id: z.string().min(1),
+          image_url: z.string().url(),
+          uploaded_at: z.string().optional().nullable(),
+          admin_checked: z.boolean().optional(),
+        })
+      )
+      .min(1),
+  }),
+  z.object({
     action: z.literal("update_items"),
     consignment_id: z.string().uuid(),
     items: z
@@ -449,6 +465,30 @@ export async function PATCH(req: Request) {
   }
 
   const now = new Date().toISOString();
+
+  if (data.action === "save_dispatch_checklist") {
+    if (!["in_progress", "resubmission_requested"].includes(String(consRow.status))) {
+      return NextResponse.json(
+        { error: "Checklist photos can only be updated while consignment is in progress." },
+        { status: 400 }
+      );
+    }
+
+    const enriched = data.checklist.map((item) => ({
+      ...item,
+      uploaded_by: ctx.user.id,
+      uploaded_at: item.uploaded_at || now,
+      admin_checked: false,
+    }));
+
+    const { error: clErr } = await ctx.adminClient
+      .from("consignments")
+      .update({ dispatch_checklist: enriched, updated_at: now })
+      .eq("id", data.consignment_id);
+
+    if (clErr) return NextResponse.json({ error: clErr.message }, { status: 500 });
+    return NextResponse.json({ success: true });
+  }
 
   if (data.action === "update_items") {
     if (!["in_progress", "resubmission_requested"].includes(String(consRow.status))) {
@@ -842,6 +882,34 @@ export async function PATCH(req: Request) {
   if (totalLoaded <= 0) {
     return NextResponse.json(
       { error: "At least one item must have loaded quantity > 0 before submitting" },
+      { status: 400 }
+    );
+  }
+
+  // Require all 4 mandatory pre-dispatch checklist photos
+  const requiredChecklistKeys = [
+    "sticker_50ah",
+    "battery_stuck",
+    "battery_face_upside",
+    "branding_ongc_sunboard",
+  ];
+  const { data: clRow } = await ctx.adminClient
+    .from("consignments")
+    .select("dispatch_checklist")
+    .eq("id", data.consignment_id)
+    .maybeSingle();
+
+  const savedChecklist = Array.isArray(clRow?.dispatch_checklist)
+    ? (clRow.dispatch_checklist as Array<{ key?: string; drive_file_id?: string }>)
+    : [];
+  const missingPhotos = requiredChecklistKeys.filter(
+    (k) => !savedChecklist.some((c) => c?.key === k && c?.drive_file_id)
+  );
+  if (missingPhotos.length > 0) {
+    return NextResponse.json(
+      {
+        error: `Upload all 4 mandatory pre-dispatch checklist photos before submitting (missing: ${missingPhotos.length}).`,
+      },
       { status: 400 }
     );
   }

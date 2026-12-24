@@ -25,6 +25,10 @@ import {
   type OrgMemberOption,
   type ShipmentTripRow,
 } from "./ShipmentLoadingBoard";
+import {
+  DispatchChecklistUploader,
+  type DispatchChecklistEntry,
+} from "./DispatchChecklistUploader";
 import { Step2EWayBill } from "./wizard/Step2EWayBill";
 import { Step3Driver } from "./wizard/Step3Driver";
 import { Step4Vehicle } from "./wizard/Step4Vehicle";
@@ -62,6 +66,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
   const [consignmentUuid, setConsignmentUuid] = useState<string | null>(null);
   const [consignmentNumber, setConsignmentNumber] = useState<string>("");
   const [consStatus, setConsStatus] = useState<string>("in_progress");
+  const [dispatchChecklist, setDispatchChecklist] = useState<DispatchChecklistEntry[]>([]);
   const [projectManagerId, setProjectManagerId] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [orgRole, setOrgRole] = useState<"owner" | "manager" | "staff">("staff");
@@ -100,6 +105,11 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
         setConsignmentUuid(json.consignment.id);
         setConsignmentNumber(json.consignment.consignment_number || "");
         setConsStatus(json.consignment.status);
+        setDispatchChecklist(
+          Array.isArray(json.consignment.dispatch_checklist)
+            ? (json.consignment.dispatch_checklist as DispatchChecklistEntry[])
+            : []
+        );
         setProjectManagerId(json.consignment.project_manager_id || null);
         setCurrentUserId(json.currentUserId || "");
         setOrgRole(json.orgRole || "staff");
@@ -563,7 +573,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
               Close
             </Button>
           </div>
-          <ShipmentLoadingBoard
+            <ShipmentLoadingBoard
             consignmentId={consignmentUuid}
             consignmentNumber={consignmentNumber}
             consignmentStatus={consStatus}
@@ -574,6 +584,15 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
             currentUserId={currentUserId}
             orgRole={orgRole}
             projectManagerId={projectManagerId}
+            onUpdated={() => {
+              void loadSteps();
+              onUpdated?.();
+            }}
+          />
+          <DispatchChecklistUploader
+            consignmentId={consignmentUuid}
+            initialChecklist={dispatchChecklist}
+            editable={isEditable}
             onUpdated={() => {
               void loadSteps();
               onUpdated?.();
