@@ -8,7 +8,8 @@ const STEP_DEFS = [
   { key: "products", label: "1. Products & Quantities" },
   { key: "shipments", label: "2. Shipments, Vehicles & Drivers" },
   { key: "loading", label: "3. Warehouse Loading & Video" },
-  { key: "eway_bill", label: "4. E-Way Bill Upload" },
+  { key: "checklist", label: "4. Pre-Dispatch Photo Checklist" },
+  { key: "eway_bill", label: "5. E-Way Bill Upload" },
 ] as const;
 
 const createConsignmentSchema = z.object({
@@ -63,6 +64,7 @@ const patchSchema = z.discriminatedUnion("action", [
       "products",
       "shipments",
       "loading",
+      "checklist",
       "eway_bill",
       "driver",
       "vehicle",
@@ -487,6 +489,29 @@ export async function PATCH(req: Request) {
       .eq("id", data.consignment_id);
 
     if (clErr) return NextResponse.json({ error: clErr.message }, { status: 500 });
+
+    const requiredKeys = [
+      "sticker_50ah",
+      "battery_stuck",
+      "battery_face_upside",
+      "branding_ongc_sunboard",
+    ];
+    const allUploaded = requiredKeys.every((k) =>
+      enriched.some((item) => item.key === k && item.drive_file_id)
+    );
+    await ctx.adminClient.from("consignment_steps").upsert(
+      {
+        consignment_id: data.consignment_id,
+        step_key: "checklist",
+        step_label: "4. Pre-Dispatch Photo Checklist",
+        status: allUploaded ? "completed" : "in_progress",
+        completed_by: allUploaded ? ctx.user.id : null,
+        completed_at: allUploaded ? now : null,
+        updated_at: now,
+      },
+      { onConflict: "consignment_id,step_key" }
+    );
+
     return NextResponse.json({ success: true });
   }
 

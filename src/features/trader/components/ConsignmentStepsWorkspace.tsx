@@ -41,6 +41,7 @@ interface StepRow {
     | "products"
     | "shipments"
     | "loading"
+    | "checklist"
     | "eway_bill"
     | "driver"
     | "vehicle"
@@ -589,6 +590,25 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
               onUpdated?.();
             }}
           />
+        </div>
+      )}
+
+      {/* Step 4: Dedicated Pre-Dispatch Photo Checklist (before E-Way Bill) */}
+      {activeStepKey === "checklist" && (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-base font-bold text-zinc-950">
+                4. Pre-Dispatch Photo Checklist
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Upload all 4 mandatory verification photos before moving to E-Way Bill and submission.
+              </p>
+            </div>
+            <Button type="button" size="sm" variant="outline" onClick={() => setActiveStepKey(null)}>
+              Close
+            </Button>
+          </div>
           <DispatchChecklistUploader
             consignmentId={consignmentUuid}
             initialChecklist={dispatchChecklist}
