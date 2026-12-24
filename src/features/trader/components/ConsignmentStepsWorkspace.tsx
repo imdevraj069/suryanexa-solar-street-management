@@ -308,12 +308,12 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {orderedSteps.map((step) => {
+        {orderedSteps.map((step, idx) => {
           const assignee = members.find((m) => m.user_id === step.assigned_to);
           const isDone = step.status === "completed";
           const isOpen = activeStepKey === step.step_key;
-          const isLocked =
-            (step.step_key === "loading" || step.step_key === "eway_bill") && !shipmentsReady;
+          const prevStep = idx > 0 ? orderedSteps[idx - 1] : null;
+          const isLocked = Boolean(prevStep && prevStep.status !== "completed");
 
           return (
             <div
@@ -342,7 +342,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
                   </div>
                   <p className="mt-1 text-xs text-zinc-500">
                     {isLocked ? (
-                      "Unlocks after Step 2 (Shipments) is saved"
+                      `Unlocks after ${prevStep?.step_label || "previous step"} is completed`
                     ) : (
                       <>
                         Assigned:{" "}
