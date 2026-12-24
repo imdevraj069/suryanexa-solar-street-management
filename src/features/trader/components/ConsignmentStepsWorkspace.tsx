@@ -187,6 +187,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
     "products",
     "shipments",
     "loading",
+    "checklist",
     "eway_bill",
     "driver",
     "vehicle",
