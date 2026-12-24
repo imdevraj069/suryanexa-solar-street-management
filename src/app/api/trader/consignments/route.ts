@@ -85,6 +85,20 @@ const patchSchema = z.discriminatedUnion("action", [
     action: z.literal("submit_consignment"),
     consignment_id: z.string().uuid(),
   }),
+  z.object({
+    action: z.literal("update_items"),
+    consignment_id: z.string().uuid(),
+    items: z
+      .array(
+        z.object({
+          id: z.string().uuid(),
+          item_name: z.string().trim().min(1, "Product name is required"),
+          unit: z.string().trim().min(1).default("Nos"),
+          requested_qty: z.number().int().positive("Quantity must be greater than 0"),
+        })
+      )
+      .min(1, "At least one product is required"),
+  }),
 ]);
 
 async function getTraderCtx() {
@@ -435,6 +449,39 @@ export async function PATCH(req: Request) {
   }
 
   const now = new Date().toISOString();
+
+  if (data.action === "update_items") {
+    if (!["in_progress", "resubmission_requested"].includes(String(consRow.status))) {
+      return NextResponse.json(
+        { error: "Products can only be edited while consignment is in progress." },
+        { status: 400 }
+      );
+    }
+
+    for (const item of data.items) {
+      const { error: upErr } = await ctx.adminClient
+        .from("consignment_items")
+        .update({
+          item_name: item.item_name,
+          unit: item.unit,
+          requested_qty: item.requested_qty,
+        })
+        .eq("id", item.id)
+        .eq("consignment_id", data.consignment_id);
+
+      if (upErr) {
+        return NextResponse.json({ error: upErr.message }, { status: 500 });
+      }
+    }
+
+    await ctx.adminClient
+      .from("consignment_steps")
+      .update({ updated_at: now })
+      .eq("consignment_id", data.consignment_id)
+      .eq("step_key", "products");
+
+    return NextResponse.json({ success: true });
+  }
 
   if (data.action === "assign_step") {
     if (

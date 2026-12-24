@@ -73,6 +73,9 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
   const [loadingTasks, setLoadingTasks] = useState<LoadingTaskItem[]>([]);
   const [activeStepKey, setActiveStepKey] = useState<string | null>(initialStep);
   const [busy, setBusy] = useState(false);
+  const [productEdits, setProductEdits] = useState<
+    Record<string, { item_name: string; unit: string; requested_qty: number }>
+  >({});
 
   // E-Way Bill optional per-shipment selector
   const [ewayTargetTripId, setEwayTargetTripId] = useState<string>("");
@@ -329,13 +332,29 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
                   </p>
                 </div>
 
-                {step.step_key !== "products" && isEditable && (
+                {isEditable && (
                   <Button
                     type="button"
                     size="sm"
                     disabled={isLocked}
                     variant={isOpen ? "outline" : "secondary"}
-                    onClick={() => setActiveStepKey(isOpen ? null : step.step_key)}
+                    onClick={() => {
+                      if (!isOpen && step.step_key === "products") {
+                        const initial: Record<
+                          string,
+                          { item_name: string; unit: string; requested_qty: number }
+                        > = {};
+                        for (const it of consItems) {
+                          initial[it.id] = {
+                            item_name: it.item_name,
+                            unit: it.unit || "Nos",
+                            requested_qty: Number(it.requested_qty || 1),
+                          };
+                        }
+                        setProductEdits(initial);
+                      }
+                      setActiveStepKey(isOpen ? null : step.step_key);
+                    }}
                   >
                     {isOpen ? "Close" : isDone ? "Edit Step" : "Open Step"}
                   </Button>
@@ -366,6 +385,149 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
           );
         })}
       </div>
+
+      {/* Step 1: Inline Edit Products & Quantities */}
+      {activeStepKey === "products" && (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-display text-base font-bold text-zinc-950">
+                Edit Products &amp; Quantities
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Update product names, units, or requested quantities before submitting for dispatch.
+              </p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setActiveStepKey(null)}
+            >
+              Close
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            {consItems.map((it) => {
+              const edit = productEdits[it.id] ?? {
+                item_name: it.item_name,
+                unit: it.unit || "Nos",
+                requested_qty: Number(it.requested_qty || 1),
+              };
+              return (
+                <div
+                  key={it.id}
+                  className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 sm:grid-cols-12"
+                >
+                  <div className="sm:col-span-6">
+                    <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                      Product Name
+                    </label>
+                    <input
+                      value={edit.item_name}
+                      onChange={(e) =>
+                        setProductEdits((p) => ({
+                          ...p,
+                          [it.id]: { ...edit, item_name: e.target.value },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                      Unit
+                    </label>
+                    <input
+                      value={edit.unit}
+                      onChange={(e) =>
+                        setProductEdits((p) => ({
+                          ...p,
+                          [it.id]: { ...edit, unit: e.target.value },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-3">
+                    <label className="mb-1 block text-[11px] font-semibold text-zinc-600">
+                      Requested Qty
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={edit.requested_qty}
+                      onChange={(e) =>
+                        setProductEdits((p) => ({
+                          ...p,
+                          [it.id]: {
+                            ...edit,
+                            requested_qty: Math.max(1, Number(e.target.value) || 1),
+                          },
+                        }))
+                      }
+                      className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveStepKey(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              isLoading={busy}
+              loadingText="Saving..."
+              onClick={async () => {
+                if (!consignmentUuid) return;
+                setBusy(true);
+                try {
+                  const payload = consItems.map((it) => {
+                    const e = productEdits[it.id] ?? {
+                      item_name: it.item_name,
+                      unit: it.unit || "Nos",
+                      requested_qty: Number(it.requested_qty || 1),
+                    };
+                    return { id: it.id, ...e };
+                  });
+                  const res = await fetch("/api/trader/consignments", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "update_items",
+                      consignment_id: consignmentUuid,
+                      items: payload,
+                    }),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) throw new Error(json.error || "Failed to update products");
+                  toast.success("Consignment products updated");
+                  setActiveStepKey(null);
+                  await loadSteps();
+                  onUpdated?.();
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : "Update failed");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Save Products
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Unified Step 2: Shipments, Item Split, Vehicle & Driver */}
       {activeStepKey === "shipments" && (
