@@ -28,11 +28,13 @@ export default function VendorDiscrepanciesPage() {
   const [rows, setRows] = useState<DiscrepancyRow[]>([]);
   const [consMap, setConsMap] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [notesMap, setNotesMap] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch("/api/vendor/ops?section=discrepancies", { cache: "no-store" });
       const json = await res.json();
@@ -47,11 +49,12 @@ export default function VendorDiscrepanciesPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load discrepancies");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   const handleSubmitNote = async (id: string) => {
@@ -96,7 +99,7 @@ export default function VendorDiscrepanciesPage() {
             Shortages and damaged goods flagged during physical unloading receipts.
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadData()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
+        <Button type="button" variant="outline" size="sm" isLoading={refreshing} loadingText="Refreshing..." onClick={() => void loadData(true)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
           Refresh
         </Button>
       </div>
@@ -161,7 +164,8 @@ export default function VendorDiscrepanciesPage() {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busyId === d.id}
+                  isLoading={busyId === d.id}
+                  loadingText="Saving..."
                   onClick={() => void handleSubmitNote(d.id)}
                 >
                   Save Note

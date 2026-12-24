@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Onest, Poppins } from "next/font/google";
 import { Toaster } from "@/components/ui/Toaster";
 import { MotionProvider } from "@/components/ui/MotionProvider";
+import { NavigationProgressBar } from "@/components/ui/NavigationProgressBar";
 import "./globals.css";
 
 const onest = Onest({
@@ -38,6 +39,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${onest.variable} ${poppins.variable}`}>
       <body className="min-h-screen bg-[#ECEFF0] font-sans text-zinc-900 antialiased">
+        <NavigationProgressBar />
         <MotionProvider>{children}</MotionProvider>
         <Toaster />
         <div className="noise-overlay" aria-hidden="true" />

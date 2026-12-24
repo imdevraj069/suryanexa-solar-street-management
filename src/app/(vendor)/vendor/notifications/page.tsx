@@ -18,9 +18,12 @@ interface NotificationRow {
 export default function VendorNotificationsPage() {
   const [rows, setRows] = useState<NotificationRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch("/api/vendor/ops?section=notifications", { cache: "no-store" });
       const json = await res.json();
@@ -30,14 +33,17 @@ export default function VendorNotificationsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load notifications");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   const markRead = async (id: string) => {
+    if (busyId === id) return;
+    setBusyId(id);
     try {
       const res = await fetch("/api/vendor/ops", {
         method: "POST",
@@ -50,6 +56,8 @@ export default function VendorNotificationsPage() {
       );
     } catch {
       toast.error("Could not mark notification read");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -62,7 +70,7 @@ export default function VendorNotificationsPage() {
           <h1 className="font-display text-2xl font-bold text-slate-900">Notifications</h1>
           <p className="text-sm text-slate-500">Live operational updates for your organization.</p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadData()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
+        <Button type="button" variant="outline" size="sm" isLoading={refreshing} loadingText="Refreshing..." onClick={() => void loadData(true)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
           Refresh
         </Button>
       </div>
@@ -89,7 +97,7 @@ export default function VendorNotificationsPage() {
                 </p>
               </div>
               {!n.read_at && (
-                <Button type="button" size="sm" variant="outline" onClick={() => void markRead(n.id)} leftIcon={<Check className="h-3.5 w-3.5" />}>
+                <Button type="button" size="sm" variant="outline" isLoading={busyId === n.id} loadingText="Saving..." onClick={() => void markRead(n.id)} leftIcon={<Check className="h-3.5 w-3.5" />}>
                   Mark Read
                 </Button>
               )}

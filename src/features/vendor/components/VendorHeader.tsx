@@ -21,11 +21,18 @@ interface VendorHeaderProps {
 
 export function VendorHeader({ user }: VendorHeaderProps) {
   const router = useRouter();
+  const [signingOut, setSigningOut] = React.useState(false);
 
   const handleSignOut = async () => {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.replace("/login");
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      router.replace("/login");
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -67,6 +74,8 @@ export function VendorHeader({ user }: VendorHeaderProps) {
           type="button"
           size="sm"
           variant="outline"
+          isLoading={signingOut}
+          loadingText="Signing out..."
           onClick={() => void handleSignOut()}
           leftIcon={<LogOut className="h-3.5 w-3.5" />}
         >

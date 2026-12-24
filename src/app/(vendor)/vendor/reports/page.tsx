@@ -44,9 +44,11 @@ function downloadCsv(filename: string, rows: Array<Record<string, unknown>>) {
 export default function VendorReportsPage() {
   const [data, setData] = useState<ReportPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch("/api/vendor/ops?section=reports", { cache: "no-store" });
       const json = await res.json();
@@ -56,11 +58,12 @@ export default function VendorReportsPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load reports");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   if (loading) return <CardSkeleton />;
@@ -80,7 +83,7 @@ export default function VendorReportsPage() {
           <h1 className="font-display text-2xl font-bold text-slate-900">Reports &amp; CSV Export</h1>
           <p className="text-sm text-slate-500">Live exports queried directly from Supabase.</p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadData()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
+        <Button type="button" variant="outline" size="sm" isLoading={refreshing} loadingText="Refreshing..." onClick={() => void loadData(true)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
           Refresh
         </Button>
       </div>

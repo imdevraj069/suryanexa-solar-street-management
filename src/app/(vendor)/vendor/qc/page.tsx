@@ -19,9 +19,11 @@ export default function VendorQcPage() {
   const [rows, setRows] = useState<QcRow[]>([]);
   const [totalSurveys, setTotalSurveys] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     try {
       const res = await fetch("/api/vendor/ops?section=qc", { cache: "no-store" });
       const json = await res.json();
@@ -32,11 +34,12 @@ export default function VendorQcPage() {
       toast.error(err instanceof Error ? err.message : "Failed to load QC inspections");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   if (loading) {
@@ -57,7 +60,7 @@ export default function VendorQcPage() {
             Admin quality-check outcomes across your {totalSurveys} assigned project site(s).
           </p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => void loadData()} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
+        <Button type="button" variant="outline" size="sm" isLoading={refreshing} loadingText="Refreshing..." onClick={() => void loadData(true)} leftIcon={<RefreshCw className="h-3.5 w-3.5" />}>
           Refresh
         </Button>
       </div>
