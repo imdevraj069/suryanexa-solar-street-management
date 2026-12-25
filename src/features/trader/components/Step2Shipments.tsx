@@ -93,6 +93,7 @@ interface Step2ShipmentsProps {
   items: ConsignmentItemLite[];
   existingTrips: ExistingTripRecord[];
   drivers: ProvisionedDriverOption[];
+  defaultWarehouse?: { name: string; lat: number; lng: number } | null;
   onSaved: () => void;
   onCancel?: () => void;
 }
