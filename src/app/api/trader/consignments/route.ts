@@ -46,6 +46,21 @@ const shipmentInputSchema = z.object({
   driver_dl_no: z.string().trim().optional().nullable(),
   driver_dl_expiry: z.string().trim().optional().nullable(),
   driver_dl_photo_drive_id: z.string().trim().optional().nullable(),
+  origin_name: z.string().trim().optional().nullable(),
+  origin_lat: z.union([z.number(), z.string()]).optional().nullable(),
+  origin_lng: z.union([z.number(), z.string()]).optional().nullable(),
+  dest_name: z.string().trim().optional().nullable(),
+  dest_lat: z.union([z.number(), z.string()]).optional().nullable(),
+  dest_lng: z.union([z.number(), z.string()]).optional().nullable(),
+  route_checkpoints: z
+    .array(
+      z.object({
+        name: z.string().trim().optional(),
+        lat: z.union([z.number(), z.string()]).optional(),
+        lng: z.union([z.number(), z.string()]).optional(),
+      })
+    )
+    .optional(),
   allocations: z
     .array(
       z.object({
@@ -754,6 +769,71 @@ export async function PATCH(req: Request) {
         );
       if (allocErr) {
         return NextResponse.json({ error: allocErr.message }, { status: 400 });
+      }
+
+      // Sync optional route checkpoints (Origin -> Checkpoints -> Destination)
+      const oLat = sh.origin_lat != null && String(sh.origin_lat).trim() !== "" ? Number(sh.origin_lat) : null;
+      const oLng = sh.origin_lng != null && String(sh.origin_lng).trim() !== "" ? Number(sh.origin_lng) : null;
+      const dLat = sh.dest_lat != null && String(sh.dest_lat).trim() !== "" ? Number(sh.dest_lat) : null;
+      const dLng = sh.dest_lng != null && String(sh.dest_lng).trim() !== "" ? Number(sh.dest_lng) : null;
+      const cpRows: Array<{
+        driver_id: string | null;
+        trip_id: string;
+        name: string;
+        latitude: number;
+        longitude: number;
+        sequence_order: number;
+        is_origin: boolean;
+        is_destination: boolean;
+        is_crossed: boolean;
+      }> = [];
+      let seq = 1;
+      if (oLat != null && oLng != null && Number.isFinite(oLat) && Number.isFinite(oLng)) {
+        cpRows.push({
+          driver_id: driverId,
+          trip_id: tripId,
+          name: sh.origin_name?.trim() || "Origin",
+          latitude: oLat,
+          longitude: oLng,
+          sequence_order: seq++,
+          is_origin: true,
+          is_destination: false,
+          is_crossed: false,
+        });
+      }
+      for (const cp of sh.route_checkpoints ?? []) {
+        const cLat = cp.lat != null && String(cp.lat).trim() !== "" ? Number(cp.lat) : null;
+        const cLng = cp.lng != null && String(cp.lng).trim() !== "" ? Number(cp.lng) : null;
+        if (cLat != null && cLng != null && Number.isFinite(cLat) && Number.isFinite(cLng)) {
+          cpRows.push({
+            driver_id: driverId,
+            trip_id: tripId,
+            name: cp.name?.trim() || `Checkpoint #${seq}`,
+            latitude: cLat,
+            longitude: cLng,
+            sequence_order: seq++,
+            is_origin: false,
+            is_destination: false,
+            is_crossed: false,
+          });
+        }
+      }
+      if (dLat != null && dLng != null && Number.isFinite(dLat) && Number.isFinite(dLng)) {
+        cpRows.push({
+          driver_id: driverId,
+          trip_id: tripId,
+          name: sh.dest_name?.trim() || "Destination",
+          latitude: dLat,
+          longitude: dLng,
+          sequence_order: seq++,
+          is_origin: false,
+          is_destination: true,
+          is_crossed: false,
+        });
+      }
+      if (cpRows.length > 0 && driverId) {
+        await ctx.adminClient.from("driver_checkpoints").delete().eq("trip_id", tripId);
+        await ctx.adminClient.from("driver_checkpoints").insert(cpRows);
       }
 
       // Ensure at least one loading_task exists for this shipment
