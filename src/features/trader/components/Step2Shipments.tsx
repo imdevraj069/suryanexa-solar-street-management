@@ -79,6 +79,13 @@ interface ShipmentDraftState {
   driver_dl_expiry: string;
   driver_dl_photo_drive_id: string;
   allocations: Record<string, number>;
+  origin_name?: string;
+  origin_lat?: string;
+  origin_lng?: string;
+  dest_name?: string;
+  dest_lat?: string;
+  dest_lng?: string;
+  route_checkpoints?: Array<{ name: string; lat: string; lng: string }>;
 }
 
 interface Step2ShipmentsProps {
@@ -771,6 +778,167 @@ export function Step2Shipments({
                         }}
                       />
                     </label>
+                  </div>
+                </div>
+
+                {/* Route (Origin -> Checkpoints -> Destination) */}
+                <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50/70 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-700">
+                      Route (Origin → Checkpoints → Destination)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateShipment(idx, {
+                          route_checkpoints: [
+                            ...(sh.route_checkpoints ?? []),
+                            { name: "", lat: "", lng: "" },
+                          ],
+                        })
+                      }
+                      className="text-[11px] font-semibold text-amber-700 hover:underline"
+                    >
+                      + Add Checkpoint
+                    </button>
+                  </div>
+
+                  {/* Origin */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                    <input
+                      placeholder="Origin name"
+                      value={sh.origin_name ?? ""}
+                      onChange={(e) => updateShipment(idx, { origin_name: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      placeholder="Origin lat"
+                      value={sh.origin_lat ?? ""}
+                      onChange={(e) => updateShipment(idx, { origin_lat: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                    />
+                    <input
+                      placeholder="Origin lng"
+                      value={sh.origin_lng ?? ""}
+                      onChange={(e) => updateShipment(idx, { origin_lng: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!navigator.geolocation) {
+                          toast.error("Geolocation not supported");
+                          return;
+                        }
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            updateShipment(idx, {
+                              origin_name: sh.origin_name || "Current Location",
+                              origin_lat: pos.coords.latitude.toFixed(6),
+                              origin_lng: pos.coords.longitude.toFixed(6),
+                            });
+                            toast.success("Origin set to current location");
+                          },
+                          (err) => toast.error(`Location error: ${err.message}`),
+                          { enableHighAccuracy: true, timeout: 10000 }
+                        );
+                      }}
+                      className="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-2 py-1.5 text-[11px] font-semibold text-amber-800"
+                    >
+                      Use My Location
+                    </button>
+                  </div>
+
+                  {/* Checkpoints */}
+                  {(sh.route_checkpoints ?? []).map((cp, cpIdx) => (
+                    <div key={cpIdx} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                      <input
+                        placeholder={`Checkpoint #${cpIdx + 1} name`}
+                        value={cp.name}
+                        onChange={(e) => {
+                          const next = [...(sh.route_checkpoints ?? [])];
+                          next[cpIdx] = { ...cp, name: e.target.value };
+                          updateShipment(idx, { route_checkpoints: next });
+                        }}
+                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        placeholder="Lat"
+                        value={cp.lat}
+                        onChange={(e) => {
+                          const next = [...(sh.route_checkpoints ?? [])];
+                          next[cpIdx] = { ...cp, lat: e.target.value };
+                          updateShipment(idx, { route_checkpoints: next });
+                        }}
+                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                      />
+                      <input
+                        placeholder="Lng"
+                        value={cp.lng}
+                        onChange={(e) => {
+                          const next = [...(sh.route_checkpoints ?? [])];
+                          next[cpIdx] = { ...cp, lng: e.target.value };
+                          updateShipment(idx, { route_checkpoints: next });
+                        }}
+                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = (sh.route_checkpoints ?? []).filter((_, i) => i !== cpIdx);
+                          updateShipment(idx, { route_checkpoints: next });
+                        }}
+                        className="rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2 py-1.5 text-[11px] font-semibold text-rose-700"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* Destination */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                    <input
+                      placeholder="Destination name"
+                      value={sh.dest_name ?? ""}
+                      onChange={(e) => updateShipment(idx, { dest_name: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      placeholder="Dest lat"
+                      value={sh.dest_lat ?? ""}
+                      onChange={(e) => updateShipment(idx, { dest_lat: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                    />
+                    <input
+                      placeholder="Dest lng"
+                      value={sh.dest_lng ?? ""}
+                      onChange={(e) => updateShipment(idx, { dest_lng: e.target.value })}
+                      className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!navigator.geolocation) {
+                          toast.error("Geolocation not supported");
+                          return;
+                        }
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            updateShipment(idx, {
+                              dest_name: sh.dest_name || "Current Location",
+                              dest_lat: pos.coords.latitude.toFixed(6),
+                              dest_lng: pos.coords.longitude.toFixed(6),
+                            });
+                            toast.success("Destination set to current location");
+                          },
+                          (err) => toast.error(`Location error: ${err.message}`),
+                          { enableHighAccuracy: true, timeout: 10000 }
+                        );
+                      }}
+                      className="rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-2 py-1.5 text-[11px] font-semibold text-amber-800"
+                    >
+                      Use My Location
+                    </button>
                   </div>
                 </div>
               </div>
