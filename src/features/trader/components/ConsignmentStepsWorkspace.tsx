@@ -313,7 +313,10 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
           const isDone = step.status === "completed";
           const isOpen = activeStepKey === step.step_key;
           const prevStep = idx > 0 ? orderedSteps[idx - 1] : null;
-          const isLocked = Boolean(prevStep && prevStep.status !== "completed");
+          const isLocked =
+            step.step_key === "eway_bill"
+              ? false // TEMP: unlocked per urgent request (revert to sequential check later)
+              : Boolean(prevStep && prevStep.status !== "completed");
 
           return (
             <div
