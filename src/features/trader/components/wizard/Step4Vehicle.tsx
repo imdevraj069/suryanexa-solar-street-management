@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { ArrowLeft, ArrowRight, Info, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Info, Loader2, Truck } from "lucide-react";
 import { toast } from "sonner";
 import type { Vehicle, VehicleType } from "@/types";
 import { MAX_UPLOAD_BYTES, VEHICLE_TYPES } from "@/lib/constants";
@@ -19,6 +19,8 @@ import {
   type SelectedFilePreview,
 } from "@/components/ui/FileDropzone";
 import { CameraPhotoModal } from "./CameraPhotoModal";
+import { OcrReviewModal, type OcrReviewField } from "./OcrReviewModal";
+import { useDocumentOcr } from "../../hooks/useDocumentOcr";
 
 type VehicleFormInput = z.input<typeof vehicleSchema>;
 type VehicleFormOutput = z.output<typeof vehicleSchema>;
@@ -39,6 +41,7 @@ export function Step4Vehicle({
   const [preview, setPreview] = useState<SelectedFilePreview | null>(null);
   const [uploading, setUploading] = useState(false);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const ocr = useDocumentOcr();
 
   const {
     register,
@@ -132,6 +135,8 @@ export function Step4Vehicle({
         photoFileName: asset.fileName,
       });
       toast.success("Vehicle plate photo saved");
+      // Fire non-blocking OCR in parallel
+      void ocr.scanFile(file, "vehicle_plate");
     } catch {
       toast.error("Failed to save vehicle photo");
     } finally {
@@ -308,8 +313,13 @@ export function Step4Vehicle({
         enableCameraCapture
         onOpenCamera={handleOpenCamera}
         error={errors.photoAssetId?.message}
-        hint="Required: Take a live photo or upload JPG/PNG up to 10 MB"
+        hint="Required: Take a live photo or upload JPG/PNG up to 10 MB · Auto-reads plate via OCR"
       />
+      {ocr.scanning && (
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-800">
+          <Loader2 className="h-3 w-3 animate-spin" /> Reading number plate in background...
+        </p>
+      )}
 
       <div className="flex flex-col-reverse gap-3 border-t border-zinc-200/80 pt-5 sm:flex-row sm:justify-between">
         <Button
@@ -335,6 +345,30 @@ export function Step4Vehicle({
         onClose={() => setCameraModalOpen(false)}
         onCapture={handlePhotoSelect}
       />
+
+      {(() => {
+        const rawPlate = ocr.result?.fields?.registrationNumber;
+        const normalized = rawPlate ? normalizeVehiclePlate(String(rawPlate)) : "";
+        const reviewFields: OcrReviewField[] = normalized
+          ? [{ key: "registrationNumber", label: "Vehicle Registration Number", currentValue: String(watch("registrationNumber") || ""), extractedValue: normalized }]
+          : [];
+        return (
+          <OcrReviewModal
+            isOpen={Boolean(ocr.result) && reviewFields.length > 0}
+            title="Number Plate Detected"
+            durationMs={ocr.result?.durationMs}
+            fields={reviewFields}
+            onClose={ocr.clearResult}
+            onApply={(keys) => {
+              if (keys.includes("registrationNumber") && normalized) {
+                setValue("registrationNumber", normalized, { shouldValidate: true, shouldDirty: true });
+                toast.success("Vehicle number applied");
+              }
+              ocr.clearResult();
+            }}
+          />
+        );
+      })()}
     </form>
   );
 }

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, ExternalLink, Loader2, ShieldCheck, Upload } from "lucide-react";
+import { Camera, CheckCircle2, ExternalLink, Loader2, ShieldCheck, Upload } from "lucide-react";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 
 export interface ProjectChecklistItem {
@@ -218,29 +218,46 @@ export function DispatchChecklistUploader({
                 )}
 
                 {editable && (
-                  <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1 font-semibold text-zinc-800 hover:bg-zinc-100">
-                    {isBusy ? (
-                      <>
-                        <Loader2 className="h-3 w-3 animate-spin" /> Uploading...
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="h-3 w-3" />{" "}
-                        {entry?.drive_file_id ? "Replace Photo" : "Upload Photo"}
-                      </>
-                    )}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      disabled={isBusy || uploadingKey !== null}
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = "";
-                        if (f) void handleUpload(item.key, item.label, f);
-                      }}
-                    />
-                  </label>
+                  <>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100">
+                      <Camera className="h-3 w-3" /> Camera
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={isBusy || uploadingKey !== null}
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) void handleUpload(item.key, item.label, f);
+                        }}
+                      />
+                    </label>
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1 font-semibold text-zinc-800 hover:bg-zinc-100">
+                      {isBusy ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" /> Uploading...
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="h-3 w-3" />{" "}
+                          {entry?.drive_file_id ? "Replace" : "Upload"}
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isBusy || uploadingKey !== null}
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (f) void handleUpload(item.key, item.label, f);
+                        }}
+                      />
+                    </label>
+                  </>
                 )}
               </div>
             </div>

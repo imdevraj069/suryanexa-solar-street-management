@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CreditCard,
+  Loader2,
   User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +23,9 @@ import {
   FileDropzone,
   type SelectedFilePreview,
 } from "@/components/ui/FileDropzone";
+import { CameraPhotoModal } from "./CameraPhotoModal";
+import { OcrReviewModal, type OcrReviewField } from "./OcrReviewModal";
+import { useDocumentOcr } from "../../hooks/useDocumentOcr";
 
 type DriverFormInput = z.input<typeof driverSchema>;
 type DriverFormOutput = z.output<typeof driverSchema>;
@@ -40,7 +44,11 @@ export function Step3Driver({
   onNext,
 }: Step3DriverProps) {
   const [preview, setPreview] = useState<SelectedFilePreview | null>(null);
+  const [dlPreview, setDlPreview] = useState<SelectedFilePreview | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [dlUploading, setDlUploading] = useState(false);
+  const [cameraTarget, setCameraTarget] = useState<"driver" | "dl" | null>(null);
+  const ocr = useDocumentOcr();
 
   const {
     register,
@@ -144,6 +152,44 @@ export function Step3Driver({
     });
   };
 
+  const handleDlSelect = async (file: File) => {
+    setDlUploading(true);
+    try {
+      const url = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+      setDlPreview({
+        fileName: file.name,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        previewUrl: url,
+      });
+      toast.success("Driving Licence attached");
+      // Fire non-blocking OCR in parallel
+      void ocr.scanFile(file, "dl");
+    } catch {
+      toast.error("Failed to read DL file");
+    } finally {
+      setDlUploading(false);
+    }
+  };
+
+  const openCameraFor = (target: "driver" | "dl") => {
+    if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches) {
+      const tempInput = document.createElement("input");
+      tempInput.type = "file";
+      tempInput.accept = "image/*";
+      tempInput.capture = "environment";
+      tempInput.onchange = async () => {
+        const f = tempInput.files?.[0];
+        if (!f) return;
+        if (target === "dl") await handleDlSelect(f);
+        else await handlePhotoSelect(f);
+      };
+      tempInput.click();
+      return;
+    }
+    setCameraTarget(target);
+  };
+
   const onSubmit = (validated: DriverFormOutput) => {
     onChange({
       ...value,
@@ -234,18 +280,87 @@ export function Step3Driver({
         />
       </div>
 
-      <FileDropzone
-        label="Driver Photo (Optional)"
-        accept="image/jpeg,image/png,image/webp"
-        allowedMimeTypes={["image/jpeg", "image/png", "image/webp"]}
-        maxSizeBytes={MAX_UPLOAD_BYTES}
-        value={preview}
-        isBusy={uploading}
-        onFileSelect={handlePhotoSelect}
-        onRemove={handleRemovePhoto}
-        enableCameraCapture
-        hint="Optional portrait photo (JPG/PNG/WebP, max 10 MB)"
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <FileDropzone
+            label="Driving Licence (DL) Photo (Optional — Auto-Fills Details)"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            allowedMimeTypes={["image/jpeg", "image/png", "image/webp", "application/pdf"]}
+            maxSizeBytes={MAX_UPLOAD_BYTES}
+            value={dlPreview}
+            isBusy={dlUploading}
+            onFileSelect={handleDlSelect}
+            onRemove={() => setDlPreview(null)}
+            enableCameraCapture
+            onOpenCamera={() => openCameraFor("dl")}
+            hint="Take a live photo or upload DL front to auto-fill Name, DL No & Expiry"
+          />
+          {ocr.scanning && (
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-800">
+              <Loader2 className="h-3 w-3 animate-spin" /> Reading DL details in background...
+            </p>
+          )}
+        </div>
+
+        <FileDropzone
+          label="Driver Photo (Optional)"
+          accept="image/jpeg,image/png,image/webp"
+          allowedMimeTypes={["image/jpeg", "image/png", "image/webp"]}
+          maxSizeBytes={MAX_UPLOAD_BYTES}
+          value={preview}
+          isBusy={uploading}
+          onFileSelect={handlePhotoSelect}
+          onRemove={handleRemovePhoto}
+          enableCameraCapture
+          onOpenCamera={() => openCameraFor("driver")}
+          hint="Optional portrait photo (Camera or Upload, max 10 MB)"
+        />
+      </div>
+
+      <CameraPhotoModal
+        isOpen={cameraTarget !== null}
+        onClose={() => setCameraTarget(null)}
+        onCapture={async (file) => {
+          const target = cameraTarget;
+          setCameraTarget(null);
+          if (target === "dl") await handleDlSelect(file);
+          else await handlePhotoSelect(file);
+        }}
       />
+
+      {(() => {
+        const f = ocr.result?.fields;
+        const reviewFields: OcrReviewField[] = f
+          ? [
+              f.name ? { key: "name", label: "Driver Full Name", currentValue: String(watch("name") || ""), extractedValue: String(f.name) } : null,
+              f.licenceNumber ? { key: "licenceNumber", label: "Driving Licence Number", currentValue: String(watch("licenceNumber") || ""), extractedValue: String(f.licenceNumber).toUpperCase() } : null,
+              f.licenceExpiryDate ? { key: "licenceExpiryDate", label: "Licence Expiry Date", currentValue: String(watch("licenceExpiryDate") || ""), extractedValue: String(f.licenceExpiryDate) } : null,
+            ].filter((x): x is OcrReviewField => x !== null)
+          : [];
+        return (
+          <OcrReviewModal
+            isOpen={Boolean(ocr.result) && reviewFields.length > 0}
+            title="Driving Licence Details Detected"
+            durationMs={ocr.result?.durationMs}
+            fields={reviewFields}
+            onClose={ocr.clearResult}
+            onApply={(keys) => {
+              if (!f) return;
+              if (keys.includes("name") && f.name) {
+                setValue("name", String(f.name), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("licenceNumber") && f.licenceNumber) {
+                setValue("licenceNumber", String(f.licenceNumber).toUpperCase(), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("licenceExpiryDate") && f.licenceExpiryDate) {
+                setValue("licenceExpiryDate", String(f.licenceExpiryDate), { shouldValidate: true, shouldDirty: true });
+              }
+              toast.success("Selected DL fields applied");
+              ocr.clearResult();
+            }}
+          />
+        );
+      })()}
 
       <div className="flex flex-col-reverse gap-3 border-t border-zinc-200/80 pt-5 sm:flex-row sm:justify-between">
         <Button

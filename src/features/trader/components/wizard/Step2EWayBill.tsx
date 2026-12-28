@@ -11,6 +11,7 @@ import {
   Clock,
   FileCheck2,
   IndianRupee,
+  Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { EWayBill } from "@/types";
@@ -25,6 +26,9 @@ import {
   FileDropzone,
   type SelectedFilePreview,
 } from "@/components/ui/FileDropzone";
+import { CameraPhotoModal } from "./CameraPhotoModal";
+import { OcrReviewModal, type OcrReviewField } from "./OcrReviewModal";
+import { useDocumentOcr } from "../../hooks/useDocumentOcr";
 
 type EWayBillFormInput = z.input<typeof ewayBillSchema>;
 type EWayBillFormOutput = z.output<typeof ewayBillSchema>;
@@ -44,6 +48,8 @@ export function Step2EWayBill({
 }: Step2EWayBillProps) {
   const [preview, setPreview] = useState<SelectedFilePreview | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const ocr = useDocumentOcr();
 
   const {
     register,
@@ -141,6 +147,8 @@ export function Step2EWayBill({
         fileSize: asset.sizeBytes,
       });
       toast.success("E-Way Bill attached");
+      // Fire non-blocking OCR in parallel
+      void ocr.scanFile(file, "eway_bill");
     } catch {
       toast.error("Failed to store E-Way Bill file");
     } finally {
@@ -210,9 +218,30 @@ export function Step2EWayBill({
         isBusy={uploading}
         onFileSelect={handleFileSelect}
         onRemove={handleRemoveFile}
+        enableCameraCapture
+        onOpenCamera={() => {
+          if (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches) {
+            const tempInput = document.createElement("input");
+            tempInput.type = "file";
+            tempInput.accept = "image/*";
+            tempInput.capture = "environment";
+            tempInput.onchange = async () => {
+              const f = tempInput.files?.[0];
+              if (f) await handleFileSelect(f);
+            };
+            tempInput.click();
+            return;
+          }
+          setCameraModalOpen(true);
+        }}
         error={errors.fileAssetId?.message}
-        hint="Accepted: PDF, JPG, or PNG up to 10 MB"
+        hint="Accepted: PDF, JPG, PNG, or Camera photo up to 10 MB · Auto-reads details via OCR"
       />
+      {ocr.scanning && (
+        <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-800">
+          <Loader2 className="h-3 w-3 animate-spin" /> Reading E-Way Bill details in background...
+        </p>
+      )}
 
       {validityStatus.isExpired && validityDateValue && (
         <div
@@ -334,6 +363,55 @@ export function Step2EWayBill({
           Continue to Driver
         </Button>
       </div>
+
+      <CameraPhotoModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onCapture={handleFileSelect}
+      />
+
+      {(() => {
+        const f = ocr.result?.fields;
+        const reviewFields: OcrReviewField[] = f
+          ? [
+              f.ewayBillNumber ? { key: "ewayBillNumber", label: "E-Way Bill Number", currentValue: String(watch("ewayBillNumber") || ""), extractedValue: String(f.ewayBillNumber).replace(/\s+/g, "") } : null,
+              f.validityDate ? { key: "validityDate", label: "Validity Date", currentValue: String(watch("validityDate") || ""), extractedValue: String(f.validityDate) } : null,
+              f.fromState ? { key: "fromState", label: "From State", currentValue: String(watch("fromState") || ""), extractedValue: String(f.fromState) } : null,
+              f.toState ? { key: "toState", label: "To State", currentValue: String(watch("toState") || ""), extractedValue: String(f.toState) } : null,
+              f.invoiceValue != null ? { key: "invoiceValue", label: "Invoice Value (INR)", currentValue: String(watch("invoiceValue") || ""), extractedValue: String(f.invoiceValue) } : null,
+            ].filter((x): x is OcrReviewField => x !== null)
+          : [];
+        return (
+          <OcrReviewModal
+            isOpen={Boolean(ocr.result) && reviewFields.length > 0}
+            title="E-Way Bill Details Detected"
+            durationMs={ocr.result?.durationMs}
+            fields={reviewFields}
+            onClose={ocr.clearResult}
+            onApply={(keys) => {
+              if (!f) return;
+              if (keys.includes("ewayBillNumber") && f.ewayBillNumber) {
+                setValue("ewayBillNumber", String(f.ewayBillNumber).replace(/\s+/g, ""), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("validityDate") && f.validityDate) {
+                setValue("validityDate", String(f.validityDate), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("fromState") && f.fromState) {
+                setValue("fromState", String(f.fromState), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("toState") && f.toState) {
+                setValue("toState", String(f.toState), { shouldValidate: true, shouldDirty: true });
+              }
+              if (keys.includes("invoiceValue") && f.invoiceValue != null) {
+                const n = Number(f.invoiceValue);
+                if (Number.isFinite(n)) setValue("invoiceValue", n, { shouldValidate: true, shouldDirty: true });
+              }
+              toast.success("Selected E-Way Bill fields applied");
+              ocr.clearResult();
+            }}
+          />
+        );
+      })()}
     </form>
   );
 }
