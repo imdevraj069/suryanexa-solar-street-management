@@ -268,6 +268,40 @@ export async function GET(req: Request) {
         .from("consignment_steps")
         .select("*")
         .eq("consignment_id", cRow.id);
+
+      // Auto-complete Step 4 (checklist) when project has 0 mandatory checklist items
+      const projCfgForStep = (
+        cRow as {
+          supply_packages?: {
+            projects?: {
+              dispatch_checklist_config?: Array<{ key: string; required?: boolean }> | null;
+            } | null;
+          } | null;
+        }
+      )?.supply_packages?.projects?.dispatch_checklist_config;
+      const reqKeysForStep = Array.isArray(projCfgForStep)
+        ? projCfgForStep.filter((i) => i?.required === true).map((i) => i.key)
+        : [];
+      const currentRows = [...(sRows ?? [])];
+      const clStep = currentRows.find((s) => String(s.step_key) === "checklist");
+      if (reqKeysForStep.length === 0 && clStep && clStep.status !== "completed") {
+        const nowIso = new Date().toISOString();
+        await ctx.adminClient.from("consignment_steps").upsert(
+          {
+            consignment_id: cRow.id,
+            step_key: "checklist",
+            step_label: "4. Pre-Dispatch Photo Checklist",
+            status: "completed",
+            completed_by: ctx.user.id,
+            completed_at: nowIso,
+            updated_at: nowIso,
+          },
+          { onConflict: "consignment_id,step_key" }
+        );
+        clStep.status = "completed";
+        clStep.completed_at = nowIso;
+      }
+
       const STEP_ORDER: Record<string, number> = {
         products: 1,
         shipments: 2,
@@ -278,7 +312,7 @@ export async function GET(req: Request) {
         vehicle: 7,
         loading_video: 8,
       };
-      steps = [...(sRows ?? [])].sort(
+      steps = currentRows.sort(
         (a, b) => (STEP_ORDER[String(a.step_key)] ?? 99) - (STEP_ORDER[String(b.step_key)] ?? 99)
       );
     }
