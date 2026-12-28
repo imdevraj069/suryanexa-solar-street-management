@@ -254,7 +254,7 @@ export async function GET(req: Request) {
     const q = ctx.adminClient
       .from("consignments")
       .select(
-        "*, consignment_items(*), trips(*, trip_item_allocations(*)), loading_tasks(*), eway_bill_documents(*), supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code))"
+        "*, consignment_items(*), trips(*, trip_item_allocations(*)), loading_tasks(*), eway_bill_documents(*), supply_packages!inner(id, project_id, trader_org_id, projects(id, name, code, dispatch_checklist_config))"
       )
       .eq("supply_packages.trader_org_id", ctx.organizationId);
 
@@ -517,15 +517,29 @@ export async function PATCH(req: Request) {
 
     if (clErr) return NextResponse.json({ error: clErr.message }, { status: 500 });
 
-    const requiredKeys = [
-      "sticker_50ah",
-      "battery_stuck",
-      "battery_face_upside",
-      "branding_ongc_sunboard",
-    ];
-    const allUploaded = requiredKeys.every((k) =>
-      enriched.some((item) => item.key === k && item.drive_file_id)
-    );
+    // Read project-specific checklist config dynamically (default: [] — blank & NOT mandatory)
+    const { data: projMeta } = await ctx.adminClient
+      .from("consignments")
+      .select("supply_packages(projects(dispatch_checklist_config))")
+      .eq("id", data.consignment_id)
+      .maybeSingle();
+    const cfgRaw = (
+      projMeta as {
+        supply_packages?: {
+          projects?: {
+            dispatch_checklist_config?: Array<{ key: string; required?: boolean }> | null;
+          } | null;
+        } | null;
+      } | null
+    )?.supply_packages?.projects?.dispatch_checklist_config;
+    const requiredKeys = Array.isArray(cfgRaw)
+      ? cfgRaw.filter((i) => i?.required === true).map((i) => i.key)
+      : [];
+    const allUploaded =
+      requiredKeys.length === 0 ||
+      requiredKeys.every((k) =>
+        enriched.some((item) => item.key === k && item.drive_file_id)
+      );
     await ctx.adminClient.from("consignment_steps").upsert(
       {
         consignment_id: data.consignment_id,
@@ -1003,18 +1017,25 @@ export async function PATCH(req: Request) {
     );
   }
 
-  // Require all 4 mandatory pre-dispatch checklist photos
-  const requiredChecklistKeys = [
-    "sticker_50ah",
-    "battery_stuck",
-    "battery_face_upside",
-    "branding_ongc_sunboard",
-  ];
+  // Enforce only project-configured mandatory pre-dispatch checklist photos (default: [] — none required)
   const { data: clRow } = await ctx.adminClient
     .from("consignments")
-    .select("dispatch_checklist")
+    .select("dispatch_checklist, supply_packages(projects(dispatch_checklist_config))")
     .eq("id", data.consignment_id)
     .maybeSingle();
+
+  const submitCfgRaw = (
+    clRow as {
+      supply_packages?: {
+        projects?: {
+          dispatch_checklist_config?: Array<{ key: string; required?: boolean }> | null;
+        } | null;
+      } | null;
+    } | null
+  )?.supply_packages?.projects?.dispatch_checklist_config;
+  const requiredChecklistKeys = Array.isArray(submitCfgRaw)
+    ? submitCfgRaw.filter((i) => i?.required === true).map((i) => i.key)
+    : [];
 
   const savedChecklist = Array.isArray(clRow?.dispatch_checklist)
     ? (clRow.dispatch_checklist as Array<{ key?: string; drive_file_id?: string }>)
@@ -1025,7 +1046,7 @@ export async function PATCH(req: Request) {
   if (missingPhotos.length > 0) {
     return NextResponse.json(
       {
-        error: `Upload all 4 mandatory pre-dispatch checklist photos before submitting (missing: ${missingPhotos.length}).`,
+        error: `Upload all mandatory pre-dispatch checklist photos before submitting (missing: ${missingPhotos.length}).`,
       },
       { status: 400 }
     );

@@ -28,6 +28,7 @@ import {
 import {
   DispatchChecklistUploader,
   type DispatchChecklistEntry,
+  type ProjectChecklistItem,
 } from "./DispatchChecklistUploader";
 import { Step2EWayBill } from "./wizard/Step2EWayBill";
 import { Step3Driver } from "./wizard/Step3Driver";
@@ -68,6 +69,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
   const [consignmentNumber, setConsignmentNumber] = useState<string>("");
   const [consStatus, setConsStatus] = useState<string>("in_progress");
   const [dispatchChecklist, setDispatchChecklist] = useState<DispatchChecklistEntry[]>([]);
+  const [projectChecklistConfig, setProjectChecklistConfig] = useState<ProjectChecklistItem[]>([]);
   const [projectManagerId, setProjectManagerId] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [orgRole, setOrgRole] = useState<"owner" | "manager" | "staff">("staff");
@@ -110,6 +112,10 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
           Array.isArray(json.consignment.dispatch_checklist)
             ? (json.consignment.dispatch_checklist as DispatchChecklistEntry[])
             : []
+        );
+        const projCfg = json.consignment.supply_packages?.projects?.dispatch_checklist_config;
+        setProjectChecklistConfig(
+          Array.isArray(projCfg) ? (projCfg as ProjectChecklistItem[]) : []
         );
         setProjectManagerId(json.consignment.project_manager_id || null);
         setCurrentUserId(json.currentUserId || "");
@@ -618,7 +624,9 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
                 4. Pre-Dispatch Photo Checklist
               </h3>
               <p className="text-xs text-zinc-500">
-                Upload all 4 mandatory verification photos before moving to E-Way Bill and submission.
+                {projectChecklistConfig.length === 0
+                  ? "No checklist configured for this project — optional and not required to proceed."
+                  : "Upload the project-configured verification photos before moving to E-Way Bill and submission."}
               </p>
             </div>
             <Button type="button" size="sm" variant="outline" onClick={() => setActiveStepKey(null)}>
@@ -627,6 +635,7 @@ export function ConsignmentStepsWorkspace({ consignmentIdOrNumber, onUpdated }: 
           </div>
           <DispatchChecklistUploader
             consignmentId={consignmentUuid}
+            configItems={projectChecklistConfig}
             initialChecklist={dispatchChecklist}
             editable={isEditable}
             onUpdated={() => {

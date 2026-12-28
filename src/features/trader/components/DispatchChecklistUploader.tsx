@@ -5,24 +5,11 @@ import { toast } from "sonner";
 import { CheckCircle2, ExternalLink, Loader2, ShieldCheck, Upload } from "lucide-react";
 import { createClient as createSupabaseClient } from "@/lib/supabase/client";
 
-export const DISPATCH_CHECKLIST_ITEMS = [
-  {
-    key: "sticker_50ah",
-    label: "The 50Ah sticker must be on each box.",
-  },
-  {
-    key: "battery_stuck",
-    label: "The battery should be stuck in the box and should not be taken out easily.",
-  },
-  {
-    key: "battery_face_upside",
-    label: "The battery face must be upside while loading.",
-  },
-  {
-    key: "branding_ongc_sunboard",
-    label: "The branding plate should mention ONGC and the Sunboard material.",
-  },
-] as const;
+export interface ProjectChecklistItem {
+  key: string;
+  label: string;
+  required?: boolean;
+}
 
 export interface DispatchChecklistEntry {
   key: string;
@@ -37,6 +24,7 @@ export interface DispatchChecklistEntry {
 
 interface Props {
   consignmentId: string;
+  configItems?: ProjectChecklistItem[] | null;
   initialChecklist?: DispatchChecklistEntry[] | null;
   editable?: boolean;
   onUpdated?: () => void;
@@ -44,10 +32,12 @@ interface Props {
 
 export function DispatchChecklistUploader({
   consignmentId,
+  configItems,
   initialChecklist,
   editable = true,
   onUpdated,
 }: Props) {
+  const items = Array.isArray(configItems) ? configItems : [];
   const [entries, setEntries] = useState<Record<string, DispatchChecklistEntry>>(() => {
     const map: Record<string, DispatchChecklistEntry> = {};
     for (const row of initialChecklist ?? []) {
@@ -57,9 +47,10 @@ export function DispatchChecklistUploader({
   });
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
-  const uploadedCount = DISPATCH_CHECKLIST_ITEMS.filter(
+  const uploadedCount = items.filter(
     (item) => Boolean(entries[item.key]?.drive_file_id)
   ).length;
+  const requiredCount = items.filter((item) => item.required === true).length;
 
   const handleUpload = async (key: string, label: string, file: File) => {
     if (!editable || uploadingKey) return;
@@ -149,6 +140,22 @@ export function DispatchChecklistUploader({
     }
   };
 
+  if (items.length === 0) {
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 flex items-start gap-2.5">
+        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+        <div>
+          <h4 className="font-display text-sm font-bold text-zinc-950">
+            No Pre-Dispatch Photo Checklist Required
+          </h4>
+          <p className="text-[11px] text-zinc-600 mt-0.5">
+            No checklist items have been configured by Admin for this project. You can proceed directly to E-Way Bill and submission.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -156,26 +163,28 @@ export function DispatchChecklistUploader({
           <ShieldCheck className="h-4 w-4 text-amber-700" />
           <div>
             <h4 className="font-display text-sm font-bold text-zinc-950">
-              Mandatory Pre-Dispatch Photo Checklist
+              Pre-Dispatch Photo Checklist {requiredCount > 0 ? "(Project Configured)" : "(Optional)"}
             </h4>
             <p className="text-[11px] text-zinc-600">
-              Upload 1 clear photo for each item. Admin will visually verify and check all 4 before approving dispatch.
+              {requiredCount > 0
+                ? `Upload 1 clear photo for each mandatory item (${requiredCount} required). Admin will review before dispatch.`
+                : "All items for this project are optional."}
             </p>
           </div>
         </div>
         <span
           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-            uploadedCount === DISPATCH_CHECKLIST_ITEMS.length
+            uploadedCount === items.length
               ? "bg-emerald-100 text-emerald-800"
               : "bg-amber-100 text-amber-800"
           }`}
         >
-          {uploadedCount} / {DISPATCH_CHECKLIST_ITEMS.length} Uploaded
+          {uploadedCount} / {items.length} Uploaded
         </span>
       </div>
 
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-        {DISPATCH_CHECKLIST_ITEMS.map((item, idx) => {
+        {items.map((item, idx) => {
           const entry = entries[item.key];
           const isBusy = uploadingKey === item.key;
           return (
