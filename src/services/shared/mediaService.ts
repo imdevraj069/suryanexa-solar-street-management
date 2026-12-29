@@ -169,7 +169,7 @@ export const mediaService = {
           driveFileId,
           fileName: meta.fileName,
           fileSize: blob.size,
-          makePublic: entityType !== "eway_bill",
+          makePublic: true,
         },
       });
       meta.id = driveFileId;

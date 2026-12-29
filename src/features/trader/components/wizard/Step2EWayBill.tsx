@@ -48,6 +48,7 @@ export function Step2EWayBill({
 }: Step2EWayBillProps) {
   const [preview, setPreview] = useState<SelectedFilePreview | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const ocr = useDocumentOcr();
 
@@ -124,6 +125,19 @@ export function Step2EWayBill({
   const invoiceRaw = watch("invoiceValue");
 
   const handleFileSelect = async (file: File) => {
+    setPendingFile(file);
+    const localUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+    setPreview({
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      previewUrl: localUrl,
+    });
+    toast.message("Reading E-Way Bill details before uploading...");
+    await ocr.scanFile(file, "eway_bill");
+  };
+
+  const uploadConfirmedFile = async (file: File) => {
     setUploading(true);
     try {
       const previousId = value?.fileAssetId;
@@ -146,11 +160,10 @@ export function Step2EWayBill({
         fileMimeType: asset.mimeType,
         fileSize: asset.sizeBytes,
       });
-      toast.success("E-Way Bill attached");
-      // Fire non-blocking OCR in parallel
-      void ocr.scanFile(file, "eway_bill");
+      setPendingFile(null);
+      toast.success("E-Way Bill verified & uploaded to Drive");
     } catch {
-      toast.error("Failed to store E-Way Bill file");
+      toast.error("Failed to upload E-Way Bill file");
     } finally {
       setUploading(false);
     }
@@ -387,8 +400,12 @@ export function Step2EWayBill({
             title="E-Way Bill Details Detected"
             durationMs={ocr.result?.durationMs}
             fields={reviewFields}
-            onClose={ocr.clearResult}
-            onApply={(keys) => {
+            onClose={() => {
+              setPendingFile(null);
+              if (!value?.fileAssetId) setPreview(null);
+              ocr.clearResult();
+            }}
+            onApply={async (keys) => {
               if (!f) return;
               if (keys.includes("ewayBillNumber") && f.ewayBillNumber) {
                 setValue("ewayBillNumber", String(f.ewayBillNumber).replace(/\s+/g, ""), { shouldValidate: true, shouldDirty: true });
@@ -406,8 +423,10 @@ export function Step2EWayBill({
                 const n = Number(f.invoiceValue);
                 if (Number.isFinite(n)) setValue("invoiceValue", n, { shouldValidate: true, shouldDirty: true });
               }
-              toast.success("Selected E-Way Bill fields applied");
               ocr.clearResult();
+              if (pendingFile) {
+                await uploadConfirmedFile(pendingFile);
+              }
             }}
           />
         );

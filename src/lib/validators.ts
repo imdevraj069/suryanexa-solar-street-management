@@ -261,7 +261,7 @@ export const driverSchema = z.object({
     .refine((v) => !isDateExpired(v), {
       message: "Driver's licence has expired. Assign a driver with a valid licence.",
     }),
-  photoAssetId: z.string().optional(),
+  photoAssetId: z.string().min(1, "Driver photo is required"),
 });
 
 export const vehicleSchema = z.object({

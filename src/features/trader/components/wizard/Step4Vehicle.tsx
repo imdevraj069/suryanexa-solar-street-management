@@ -40,6 +40,7 @@ export function Step4Vehicle({
 }: Step4VehicleProps) {
   const [preview, setPreview] = useState<SelectedFilePreview | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const ocr = useDocumentOcr();
 
@@ -114,6 +115,19 @@ export function Step4Vehicle({
   }, [watch]);
 
   const handlePhotoSelect = async (file: File) => {
+    setPendingFile(file);
+    const localUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+    setPreview({
+      fileName: file.name,
+      mimeType: file.type,
+      sizeBytes: file.size,
+      previewUrl: localUrl,
+    });
+    toast.message("Reading vehicle number plate before uploading...");
+    await ocr.scanFile(file, "vehicle_plate");
+  };
+
+  const uploadConfirmedPhoto = async (file: File) => {
     setUploading(true);
     try {
       const prevId = value?.photoAssetId;
@@ -134,11 +148,10 @@ export function Step4Vehicle({
         photoAssetId: asset.id,
         photoFileName: asset.fileName,
       });
-      toast.success("Vehicle plate photo saved");
-      // Fire non-blocking OCR in parallel
-      void ocr.scanFile(file, "vehicle_plate");
+      setPendingFile(null);
+      toast.success("Vehicle photo verified & uploaded to Drive");
     } catch {
-      toast.error("Failed to save vehicle photo");
+      toast.error("Failed to upload vehicle photo");
     } finally {
       setUploading(false);
     }
@@ -358,13 +371,19 @@ export function Step4Vehicle({
             title="Number Plate Detected"
             durationMs={ocr.result?.durationMs}
             fields={reviewFields}
-            onClose={ocr.clearResult}
-            onApply={(keys) => {
+            onClose={() => {
+              setPendingFile(null);
+              if (!value?.photoAssetId) setPreview(null);
+              ocr.clearResult();
+            }}
+            onApply={async (keys) => {
               if (keys.includes("registrationNumber") && normalized) {
                 setValue("registrationNumber", normalized, { shouldValidate: true, shouldDirty: true });
-                toast.success("Vehicle number applied");
               }
               ocr.clearResult();
+              if (pendingFile) {
+                await uploadConfirmedPhoto(pendingFile);
+              }
             }}
           />
         );

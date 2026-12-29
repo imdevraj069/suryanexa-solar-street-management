@@ -99,10 +99,76 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
+  const suryacalcUrl = (process.env.SURYACALC_URL || "https://suryacalc.suryasangam.com").replace(/\/+$/, "");
+  const suryacalcKey = process.env.SURYACALC_MASTER_KEY;
+
+  if (suryacalcKey) {
+    try {
+      const taskMap: Record<OcrDocType, string> = {
+        eway_bill: "eway_bill",
+        dl: "driving_licence",
+        vehicle_plate: "vehicle_plate",
+      };
+      const upstream = new FormData();
+      upstream.append("file", file);
+      upstream.append("task", taskMap[docType]);
+      upstream.append("app_id", "trader-portal");
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
+      try {
+        const res = await fetch(`${suryacalcUrl}/extract`, {
+          method: "POST",
+          headers: { "X-API-Key": suryacalcKey },
+          body: upstream,
+          signal: controller.signal,
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          model?: string;
+          duration_ms?: number;
+          data?: Record<string, unknown>;
+          detail?: string;
+        } | null;
+
+        if (res.ok && json?.ok && json.data) {
+          return NextResponse.json({
+            ok: true,
+            type: docType,
+            model: json.model || "suryacalc-extract",
+            durationMs: json.duration_ms ?? Date.now() - startedAt,
+            fields: json.data,
+          });
+        }
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Could not read details clearly. Please enter manually.",
+            detail: json?.detail || `suryacalc HTTP ${res.status}`,
+            durationMs: Date.now() - startedAt,
+          },
+          { status: 200 }
+        );
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    } catch (err) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Could not reach OCR service. Please enter manually.",
+          detail: err instanceof Error ? err.message : String(err),
+          durationMs: Date.now() - startedAt,
+        },
+        { status: 200 }
+      );
+    }
+  }
+
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { ok: false, error: "OCR service is not configured yet (missing GEMINI_API_KEY)." },
+      { ok: false, error: "OCR service is not configured yet (missing SURYACALC_MASTER_KEY / GEMINI_API_KEY)." },
       { status: 503 }
     );
   }

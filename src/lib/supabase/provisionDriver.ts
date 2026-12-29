@@ -109,16 +109,9 @@ export async function provisionOrResolveDriver(
     throw new Error(roleErr.message);
   }
 
-  const { error: memErr } = await adminClient.from("organization_members").upsert({
-    organization_id: organizationId,
-    user_id: driverId,
-    org_role: "staff",
-    status: "active",
-  });
-  if (memErr) {
-    await adminClient.auth.admin.deleteUser(driverId);
-    throw new Error(memErr.message);
-  }
+  // Platform-level drivers are NOT added to organization_members as trader staff;
+  // they are linked to shipments/consignments via consignments.driver_id & trips.driver_id.
+  void organizationId;
 
   const { error: trackErr } = await adminClient.from("driver_tracking").upsert({
     driver_id: driverId,
