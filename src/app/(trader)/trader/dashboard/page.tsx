@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
+  GitFork,
   PlusCircle,
   RefreshCw,
 } from "lucide-react";
@@ -13,9 +14,19 @@ import type { Consignment, DashboardSummary, User } from "@/types";
 import { authService } from "@/services/trader/authService";
 import { consignmentService } from "@/services/trader/traderConsignmentService";
 import { formatINR } from "@/lib/formatters";
+import {
+  getConsignmentTotalInvoiceValue,
+  getShipmentProgress,
+  isConsignmentIncomplete,
+  isConsignmentOngoing,
+  isSplitConsignment,
+  summarizeShipmentTransport,
+} from "@/lib/shipments";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CardSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
+import { Clock, Truck } from "lucide-react";
 
 function summarizeProducts(item: Consignment): {
   headline: string;
@@ -71,11 +82,14 @@ export default function TraderDashboardPage() {
     return () => window.clearTimeout(t);
   }, [loadDashboard]);
 
+  const incompleteOngoingConsignments = useMemo(() => {
+    if (!summary) return [];
+    return summary.recentConsignments.filter(isConsignmentIncomplete);
+  }, [summary]);
+
   const ongoingConsignments = useMemo(() => {
     if (!summary) return [];
-    return summary.recentConsignments.filter(
-      (c) => c.status !== "DELIVERED" && c.status !== "REJECTED"
-    );
+    return summary.recentConsignments.filter(isConsignmentOngoing);
   }, [summary]);
 
   if (loading) {
@@ -128,7 +142,7 @@ export default function TraderDashboardPage() {
             </h1>
             <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
               {user?.businessName} · Manage solar street-light stock, capture
-              180s loading proof, and track Surya Sangam clearances.
+              20–180s loading proof, and track Surya Sangam clearances.
             </p>
           </div>
 
@@ -147,12 +161,152 @@ export default function TraderDashboardPage() {
         </div>
       </section>
 
-      {/* Ongoing Consignments Section */}
-      <section className="space-y-3.5">
+      {/* Quick Visibility Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 sm:max-w-xl">
+        <a
+          href="#incomplete-ongoing-section"
+          className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3 hover:border-amber-300 transition-colors"
+        >
+          <div>
+            <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-amber-800">
+              Incomplete Ongoing
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-extrabold text-amber-950">
+              {incompleteOngoingConsignments.length}
+            </p>
+          </div>
+          <Clock className="h-5 w-5 text-amber-700" />
+        </a>
+        <a
+          href="#ongoing-section"
+          className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 hover:border-emerald-300 transition-colors"
+        >
+          <div>
+            <p className="font-sans text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
+              Ongoing Consignments
+            </p>
+            <p className="mt-0.5 font-display text-2xl font-extrabold text-emerald-950">
+              {ongoingConsignments.length}
+            </p>
+          </div>
+          <Truck className="h-5 w-5 text-emerald-700" />
+        </a>
+      </div>
+
+      {/* Incomplete Ongoing Consignments Section */}
+      <section id="incomplete-ongoing-section" className="space-y-3.5">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950">
-            Ongoing Consignments
-          </h2>
+          <div className="flex items-center gap-2.5">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950">
+              Incomplete Ongoing Consignments
+            </h2>
+            <Badge variant="amber" className="font-mono">
+              {incompleteOngoingConsignments.length}
+            </Badge>
+          </div>
+          <Link
+            href="/trader/consignments?status=DRAFT"
+            className="inline-flex items-center gap-1 font-sans text-xs sm:text-sm font-semibold text-amber-700 hover:underline underline-offset-4"
+          >
+            <span>View drafts</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        {incompleteOngoingConsignments.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-zinc-200 bg-white px-5 py-4 text-xs sm:text-sm text-zinc-500">
+            All consignments and split shipments are fully submitted.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            {incompleteOngoingConsignments.map((item) => {
+              const isSplit = isSplitConsignment(item);
+              const progress = getShipmentProgress(item);
+              const nextShpId = progress.nextPendingShipmentId;
+              const resumeHref =
+                isSplit && nextShpId
+                  ? `/trader/consignments/new?draftId=${item.id}&shipmentId=${nextShpId}`
+                  : `/trader/consignments/new?draftId=${item.id}`;
+              const ctaLabel =
+                isSplit && progress.isPartiallySubmitted
+                  ? `Upload Next (${progress.pending} left)`
+                  : item.status === "RESUBMISSION_REQUESTED"
+                  ? "Edit & Resubmit"
+                  : "Resume & Complete";
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/40 p-4 shadow-xs"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-zinc-950">
+                          {item.id}
+                        </span>
+                        <ConsignmentStatusBadge status={item.status} short />
+                        {isSplit && (
+                          <Badge variant="emerald" className="font-mono text-[10px]">
+                            <GitFork className="h-2.5 w-2.5" />
+                            {progress.submitted}/{progress.total} Sent
+                          </Badge>
+                        )}
+                      </div>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        {item.updatedAt.slice(0, 10)}
+                      </span>
+                    </div>
+                    <p className="font-sans text-xs text-zinc-700">
+                      {isSplit && progress.isPartiallySubmitted
+                        ? `${progress.submitted} shipment(s) already sent for verification. ${progress.pending} shipment(s) still awaiting loading video & dispatch.`
+                        : item.status === "RESUBMISSION_REQUESTED"
+                        ? item.resubmissionReason ||
+                          "Updates requested before approval."
+                        : `Saved at step ${item.currentStep || 1} of 6 · ${item.items.length} products`}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 border-t border-amber-200/60 pt-3">
+                    <span className="font-mono text-xs font-bold text-zinc-900">
+                      {getConsignmentTotalInvoiceValue(item) > 0
+                        ? formatINR(getConsignmentTotalInvoiceValue(item))
+                        : "Invoice pending"}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {isSplit && progress.submitted > 0 && (
+                        <Link
+                          href={`/trader/consignments/${item.id}`}
+                          className="rounded-full border border-zinc-200 bg-white px-3 py-1.5 font-sans text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+                        >
+                          Details
+                        </Link>
+                      )}
+                      <Link href={resumeHref}>
+                        <Button type="button" size="sm" variant="secondary">
+                          {ctaLabel}
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Ongoing Consignments Section */}
+      <section id="ongoing-section" className="space-y-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-zinc-950">
+              Ongoing Consignments
+            </h2>
+            <Badge variant="emerald" className="font-mono">
+              {ongoingConsignments.length}
+            </Badge>
+          </div>
 
           <Link
             href="/trader/consignments"
@@ -173,7 +327,7 @@ export default function TraderDashboardPage() {
             </h3>
             <p className="mx-auto mt-1 max-w-md font-sans text-xs sm:text-sm text-zinc-600">
               Start a new consignment to attach E-Way Bill details, vehicle
-              plate photo, and 60–180s yard loading proof.
+              plate photo, and 20–180s yard loading proof.
             </p>
             <div className="mt-5">
               <Link href="/trader/consignments/new">
@@ -220,6 +374,10 @@ export default function TraderDashboardPage() {
                       ? `/trader/consignments/new?draftId=${item.id}`
                       : `/trader/consignments/${item.id}`;
 
+                    const isSplit = isSplitConsignment(item);
+                    const transport = summarizeShipmentTransport(item);
+                    const invoiceVal = getConsignmentTotalInvoiceValue(item);
+
                     return (
                       <tr
                         key={item.id}
@@ -232,6 +390,14 @@ export default function TraderDashboardPage() {
                           >
                             {item.id}
                           </Link>
+                          {isSplit && (
+                            <div className="mt-1">
+                              <Badge variant="emerald" className="px-2 py-0.5 text-[10px] font-mono">
+                                <GitFork className="h-2.5 w-2.5" />
+                                {transport.shipmentCount} Shipments
+                              </Badge>
+                            </div>
+                          )}
                         </td>
 
                         <td className="max-w-[260px] px-3 py-4 align-middle">
@@ -253,12 +419,25 @@ export default function TraderDashboardPage() {
                         </td>
 
                         <td className="px-3 py-4 align-middle whitespace-nowrap">
-                          <p className="font-sans text-xs sm:text-[13px] font-medium text-zinc-900">
-                            {item.driver?.name || "Unassigned"}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
-                            {item.vehicle?.registrationNumber || "Vehicle pending"}
-                          </p>
+                          {isSplit ? (
+                            <>
+                              <p className="font-sans text-xs sm:text-[13px] font-semibold text-emerald-800">
+                                {transport.summaryText}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] text-zinc-400 max-w-[180px] truncate">
+                                {transport.uniqueVehicles.join(", ") || "Pending"}
+                              </p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="font-sans text-xs sm:text-[13px] font-medium text-zinc-900">
+                                {item.driver?.name || "Unassigned"}
+                              </p>
+                              <p className="mt-0.5 font-mono text-[11px] text-zinc-400">
+                                {item.vehicle?.registrationNumber || "Vehicle pending"}
+                              </p>
+                            </>
+                          )}
                         </td>
 
                         <td className="px-3 py-4 align-middle whitespace-nowrap font-mono text-xs text-zinc-600">
@@ -266,9 +445,7 @@ export default function TraderDashboardPage() {
                         </td>
 
                         <td className="px-3 py-4 align-middle whitespace-nowrap font-mono text-xs sm:text-sm font-extrabold text-zinc-950">
-                          {item.ewayBill?.invoiceValue
-                            ? formatINR(item.ewayBill.invoiceValue)
-                            : "—"}
+                          {invoiceVal > 0 ? formatINR(invoiceVal) : "—"}
                         </td>
 
                         <td className="px-3 py-4 align-middle whitespace-nowrap">
@@ -304,6 +481,10 @@ export default function TraderDashboardPage() {
                   ? `/trader/consignments/new?draftId=${item.id}`
                   : `/trader/consignments/${item.id}`;
 
+                const isSplit = isSplitConsignment(item);
+                const transport = summarizeShipmentTransport(item);
+                const invoiceVal = getConsignmentTotalInvoiceValue(item);
+
                 return (
                   <div
                     key={item.id}
@@ -311,12 +492,20 @@ export default function TraderDashboardPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <Link
-                          href={href}
-                          className="font-mono text-sm font-bold text-zinc-950"
-                        >
-                          {item.id}
-                        </Link>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={href}
+                            className="font-mono text-sm font-bold text-zinc-950"
+                          >
+                            {item.id}
+                          </Link>
+                          {isSplit && (
+                            <Badge variant="emerald" className="px-2 py-0.5 text-[10px] font-mono">
+                              <GitFork className="h-2.5 w-2.5" />
+                              {transport.shipmentCount}
+                            </Badge>
+                          )}
+                        </div>
                         <p className="font-mono text-[11px] text-zinc-400">
                           {item.updatedAt.slice(0, 10)}
                         </p>
@@ -346,12 +535,25 @@ export default function TraderDashboardPage() {
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                           Partner &amp; Vehicle
                         </p>
-                        <p className="mt-0.5 truncate font-medium text-zinc-900">
-                          {item.driver?.name || "Unassigned"}
-                        </p>
-                        <p className="truncate font-mono text-[11px] text-zinc-500">
-                          {item.vehicle?.registrationNumber || "Vehicle pending"}
-                        </p>
+                        {isSplit ? (
+                          <>
+                            <p className="mt-0.5 truncate font-semibold text-emerald-800">
+                              {transport.summaryText}
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-zinc-500">
+                              {transport.uniqueVehicles.join(", ") || "Pending"}
+                            </p>
+                          </>
+                        ) : (
+                          <>
+                            <p className="mt-0.5 truncate font-medium text-zinc-900">
+                              {item.driver?.name || "Unassigned"}
+                            </p>
+                            <p className="truncate font-mono text-[11px] text-zinc-500">
+                              {item.vehicle?.registrationNumber || "Vehicle pending"}
+                            </p>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -361,9 +563,7 @@ export default function TraderDashboardPage() {
                           Amount
                         </p>
                         <p className="font-mono text-sm font-extrabold text-zinc-950">
-                          {item.ewayBill?.invoiceValue
-                            ? formatINR(item.ewayBill.invoiceValue)
-                            : "—"}
+                          {invoiceVal > 0 ? formatINR(invoiceVal) : "—"}
                         </p>
                       </div>
 

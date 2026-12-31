@@ -1,6 +1,14 @@
 import { createStore, del, get, set } from "idb-keyval";
 import type { MediaAsset, MediaAssetKind } from "@/types";
+import { IS_LIVE_API } from "@/lib/env";
+import { ApiClientError, apiRequest, createIdempotencyKey } from "./apiClient";
 import { isBrowser, simulateLatency } from "./localStore";
+
+export interface LiveUploadOptions {
+  section?: "trader" | "management" | "vendor";
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}
 
 interface StoredMediaRecord {
   blob: Blob;
@@ -219,6 +227,176 @@ export const mediaService = {
     } catch {
       // ignore
     }
+  },
+
+  /**
+   * Live presigned upload path:
+   * 1) POST /api/{section}/media/presign -> { assetId, uploadUrl, fileUrl, headers? }
+   * 2) Direct PUT to uploadUrl via XHR with progress, cancel & 413/network handling
+   * 3) POST /api/{section}/media/confirm -> confirmed MediaAsset
+   * In mock mode (default), falls back to IndexedDB save with progress updates.
+   */
+  async uploadAsset(
+    blob: Blob,
+    input: SaveMediaInput,
+    options: LiveUploadOptions = {}
+  ): Promise<{ asset: MediaAsset; fileUrl?: string }> {
+    const section = options.section ?? "trader";
+    const mimeType = input.mimeType || blob.type || "application/octet-stream";
+
+    if (mimeType === "image/svg+xml" || input.fileName.toLowerCase().endsWith(".svg")) {
+      throw new ApiClientError({
+        code: "UNSUPPORTED_MEDIA_TYPE",
+        message: "SVG uploads are blocked for security. Upload PNG, JPG, WebP, PDF, or video.",
+        status: 415,
+      });
+    }
+
+    if (!IS_LIVE_API) {
+      for (const pct of [18, 42, 68, 92, 100]) {
+        if (options.signal?.aborted) {
+          throw new ApiClientError({
+            code: "ABORTED",
+            message: "Upload cancelled.",
+            status: 0,
+          });
+        }
+        options.onProgress?.(pct);
+        await simulateLatency(60, 120);
+      }
+
+      const asset = await this.saveBlob(blob, input);
+      return { asset };
+    }
+
+    const presign = await apiRequest<{
+      assetId: string;
+      uploadUrl: string;
+      fileUrl?: string;
+      headers?: Record<string, string>;
+    }>(`POST /api/${section}/media/presign`, {
+      method: "POST",
+      idempotencyKey: createIdempotencyKey("upload"),
+      body: {
+        kind: input.kind,
+        fileName: input.fileName,
+        mimeType,
+        sizeBytes: blob.size,
+      },
+      signal: options.signal,
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", presign.uploadUrl, true);
+      xhr.setRequestHeader("Content-Type", mimeType);
+      if (presign.headers) {
+        Object.entries(presign.headers).forEach(([k, v]) =>
+          xhr.setRequestHeader(k, v)
+        );
+      }
+
+      const onAbort = () => xhr.abort();
+      options.signal?.addEventListener("abort", onAbort, { once: true });
+
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          options.onProgress?.(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+        }
+      };
+
+      xhr.onload = () => {
+        options.signal?.removeEventListener("abort", onAbort);
+        if (xhr.status >= 200 && xhr.status < 300) {
+          options.onProgress?.(100);
+          resolve();
+        } else if (xhr.status === 413) {
+          reject(
+            new ApiClientError({
+              code: "PAYLOAD_TOO_LARGE",
+              message: "File exceeds the maximum allowed upload size.",
+              status: 413,
+            })
+          );
+        } else if (xhr.status === 415) {
+          reject(
+            new ApiClientError({
+              code: "UNSUPPORTED_MEDIA_TYPE",
+              message: "File type does not match the expected format.",
+              status: 415,
+            })
+          );
+        } else {
+          reject(
+            new ApiClientError({
+              code: "UPLOAD_FAILED",
+              message: `Upload failed with status ${xhr.status}. Please retry.`,
+              status: xhr.status,
+            })
+          );
+        }
+      };
+
+      xhr.onerror = () => {
+        options.signal?.removeEventListener("abort", onAbort);
+        reject(
+          new ApiClientError({
+            code: "NETWORK_ERROR",
+            message: "Network dropped during upload. Your draft is saved — tap Retry.",
+            status: 0,
+          })
+        );
+      };
+
+      xhr.onabort = () => {
+        options.signal?.removeEventListener("abort", onAbort);
+        reject(
+          new ApiClientError({
+            code: "ABORTED",
+            message: "Upload cancelled.",
+            status: 0,
+          })
+        );
+      };
+
+      xhr.send(blob);
+    });
+
+    const confirmed = await apiRequest<MediaAsset>(
+      `POST /api/${section}/media/confirm`,
+      {
+        method: "POST",
+        idempotencyKey: createIdempotencyKey("confirm"),
+        body: {
+          assetId: presign.assetId,
+          kind: input.kind,
+          fileName: input.fileName,
+          mimeType,
+          sizeBytes: blob.size,
+          durationSeconds: input.durationSeconds,
+          capturedAt: input.capturedAt,
+          latitude: input.latitude,
+          longitude: input.longitude,
+        },
+        signal: options.signal,
+      }
+    );
+
+    return { asset: confirmed, fileUrl: presign.fileUrl };
+  },
+
+  async refreshSignedUrl(
+    assetId: string,
+    section: "trader" | "management" | "vendor" = "management"
+  ): Promise<string | null> {
+    if (!IS_LIVE_API) {
+      return this.getObjectUrl(assetId);
+    }
+    const res = await apiRequest<{ url: string }>(
+      `GET /api/${section}/media/${encodeURIComponent(assetId)}`,
+      { method: "GET" }
+    );
+    return res?.url || null;
   },
 
   async generateDevSampleVideo(

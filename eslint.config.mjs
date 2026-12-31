@@ -13,6 +13,16 @@ const TRADER_ISOLATION_PATTERNS = [
     message:
       "Boundary violation: Trader modules must stay strictly isolated from services/management.",
   },
+  {
+    group: ["@/features/vendor", "@/features/vendor/*", "**/features/vendor/**"],
+    message:
+      "Boundary violation: Trader modules must stay strictly isolated from features/vendor.",
+  },
+  {
+    group: ["@/services/vendor", "@/services/vendor/*", "**/services/vendor/**"],
+    message:
+      "Boundary violation: Trader modules must stay strictly isolated from services/vendor.",
+  },
 ];
 
 const MANAGEMENT_ISOLATION_PATTERNS = [
@@ -25,6 +35,39 @@ const MANAGEMENT_ISOLATION_PATTERNS = [
     group: ["@/services/trader", "@/services/trader/*", "**/services/trader/**"],
     message:
       "Boundary violation: Management modules cannot import services/trader; use services/shared.",
+  },
+  {
+    group: ["@/features/vendor", "@/features/vendor/*", "**/features/vendor/**"],
+    message:
+      "Boundary violation: Management modules must stay strictly isolated from features/vendor.",
+  },
+  {
+    group: ["@/services/vendor", "@/services/vendor/*", "**/services/vendor/**"],
+    message:
+      "Boundary violation: Management modules cannot import services/vendor; use services/shared.",
+  },
+];
+
+const VENDOR_ISOLATION_PATTERNS = [
+  {
+    group: ["@/features/trader", "@/features/trader/*", "**/features/trader/**"],
+    message:
+      "Boundary violation: Vendor modules must stay strictly isolated from features/trader.",
+  },
+  {
+    group: ["@/services/trader", "@/services/trader/*", "**/services/trader/**"],
+    message:
+      "Boundary violation: Vendor modules cannot import services/trader; use services/shared.",
+  },
+  {
+    group: ["@/features/management", "@/features/management/*", "**/features/management/**"],
+    message:
+      "Boundary violation: Vendor modules must stay strictly isolated from features/management.",
+  },
+  {
+    group: ["@/services/management", "@/services/management/*", "**/services/management/**"],
+    message:
+      "Boundary violation: Vendor modules cannot import services/management; use services/shared.",
   },
 ];
 
@@ -69,6 +112,20 @@ const eslintConfig = defineConfig([
       "no-restricted-imports": [
         "error",
         { patterns: MANAGEMENT_ISOLATION_PATTERNS },
+      ],
+    },
+  },
+  {
+    files: [
+      "src/features/vendor/**/*.{ts,tsx}",
+      "src/services/vendor/**/*.{ts,tsx}",
+      "src/app/(vendor)/**/*.{ts,tsx}",
+      "src/app/vendor/**/*.{ts,tsx}",
+    ],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: VENDOR_ISOLATION_PATTERNS },
       ],
     },
   },

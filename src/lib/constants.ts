@@ -33,11 +33,12 @@ export const SESSION_COOKIE_NAME = "suryanexa_trader_session";
 export const SESSION_COOKIE_NAMES = {
   TRADER: "suryanexa_trader_session",
   MANAGEMENT: "suryanexa_mgmt_session",
+  VENDOR: "suryanexa_vendor_session",
 } as const;
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export const VIDEO_MIN_SECONDS = 60;
+export const VIDEO_MIN_SECONDS = 20;
 export const VIDEO_MAX_SECONDS = 180;
 
 export const PRODUCT_CATEGORIES: ProductCategory[] = [

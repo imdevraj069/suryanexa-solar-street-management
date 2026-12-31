@@ -37,7 +37,6 @@ export interface SubmitReceiptInput {
   unloadingVideoAssetId?: string;
   items: ReceiptLineItem[];
   evidenceAssetIds?: string[];
-  allowSimulatorBypass?: boolean;
 }
 
 export const receiptService = {
@@ -66,9 +65,7 @@ export const receiptService = {
   }> {
     await simulateLatency(400, 720);
     if (!isBrowser()) throw new Error("Browser session required.");
-    const session = input.allowSimulatorBypass
-      ? requireStaffPermission("dev:simulator")
-      : requireStaffPermission("receipt:verify");
+    const session = requireStaffPermission("receipt:verify");
     ensureManagementSeeded();
 
     const consignment = readConsignmentByIdShared(input.consignmentId);
@@ -205,7 +202,7 @@ export const receiptService = {
         targetUserId: consignment.traderId,
         severity: "success",
         title: `Delivery Verified: ${consignment.id}`,
-        message: `All quantities matched at ${input.siteName}. Payment milestone eligible.`,
+        message: `All quantities matched at ${input.siteName}. Delivery verified.`,
         linkHref: `/trader/consignments/${consignment.id}`,
       });
 

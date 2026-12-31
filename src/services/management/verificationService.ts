@@ -45,7 +45,7 @@ export function buildDefaultChecklist(
     {
       key: "video_live_duration",
       label:
-        "Loading video is live-captured and between 60–180 seconds continuous.",
+        "Loading video is live-captured and between 20–180 seconds continuous.",
       mandatory: true,
       checked: validDuration,
     },

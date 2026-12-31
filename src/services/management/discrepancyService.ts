@@ -237,7 +237,7 @@ export const discrepancyService = {
         targetUserId: consignment.traderId,
         severity: "success",
         title: `Discrepancy Resolved: ${updated.id}`,
-        message: `${resolutionType} — payment milestone eligible for release.`,
+        message: `${resolutionType} — discrepancy resolved by management.`,
         linkHref: `/trader/consignments/${consignment.id}`,
       });
     }

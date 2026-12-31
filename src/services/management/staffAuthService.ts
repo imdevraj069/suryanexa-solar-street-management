@@ -12,6 +12,7 @@ import {
 import {
   ensureSeededStaff,
   isTraderAccountIdentifier,
+  isVendorAccountIdentifier,
   matchesSangamId,
   readStaffSessionSync,
   requireStaffSession,
@@ -53,6 +54,9 @@ export const staffAuthService = {
     if (isTraderAccountIdentifier(trimmed)) {
       throw new Error("Use the trader login");
     }
+    if (isVendorAccountIdentifier(trimmed)) {
+      throw new Error("Use the vendor login");
+    }
 
     if (detectIdentifierType(trimmed) === "phone" || trimmed.includes("@")) {
       throw new Error(
@@ -74,9 +78,7 @@ export const staffAuthService = {
     }
 
     if (matched.password !== payload.password) {
-      throw new Error(
-        "Invalid Surya Sangam ID or password. Try the demo accounts below."
-      );
+      throw new Error("Invalid Surya Sangam ID or password.");
     }
 
     const now = new Date().toISOString();

@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import type { SettingsBundleExport } from "@/types";
 import { formatDateTime, formatFileSize } from "@/lib/formatters";
+import { API_BASE_URL, DATA_SOURCE, IS_LIVE_API } from "@/lib/env";
 import { can } from "@/lib/permissions";
 import { useStaff } from "@/features/management/context/StaffContext";
 import { settingsService } from "@/services/management/settingsService";
@@ -41,7 +42,9 @@ export default function DataEnvironmentSettingsPage() {
     quota: number;
   } | null>(null);
 
-  const [liveApiUrl, setLiveApiUrl] = useState("https://api.suryanexa.in/v1");
+  const [liveApiUrl, setLiveApiUrl] = useState(
+    API_BASE_URL || "Not configured"
+  );
   const [testingApi, setTestingApi] = useState(false);
 
   // Import JSON diff preview
@@ -217,8 +220,8 @@ export default function DataEnvironmentSettingsPage() {
         description="All UI reads/writes flow through typed service contracts ready for REST API swap."
         icon={<Server className="h-4 w-4" />}
         rightAction={
-          <Badge variant="emerald" dot>
-            Mock (browser storage)
+          <Badge variant={IS_LIVE_API ? "green" : "emerald"} dot>
+            {IS_LIVE_API ? "Live REST API" : "Mock (browser storage)"}
           </Badge>
         }
       >
@@ -246,9 +249,13 @@ export default function DataEnvironmentSettingsPage() {
         <div className="rounded-2xl border border-dashed border-zinc-300 bg-zinc-50/70 p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="font-display text-xs font-bold text-zinc-700">
-              Live REST API (Disabled in Frontend-Only Build)
+              {IS_LIVE_API
+                ? "Live REST API (Active via NEXT_PUBLIC_DATA_SOURCE=api)"
+                : "Live REST API (Switch via NEXT_PUBLIC_DATA_SOURCE=api)"}
             </span>
-            <Badge variant="zinc">Not Connected</Badge>
+            <Badge variant={IS_LIVE_API ? "green" : "zinc"}>
+              {DATA_SOURCE.toUpperCase()}
+            </Badge>
           </div>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
             <div className="flex-1">
@@ -433,11 +440,11 @@ export default function DataEnvironmentSettingsPage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-rose-200 bg-white p-4">
           <div>
             <p className="font-display text-sm font-bold text-rose-950">
-              Reset Management Demo Data
+              Reset Management Data
             </p>
             <p className="font-sans text-xs text-rose-700">
-              Clears management projects, sites, alerts, reviews &amp; simulator
-              state. Never touches trader accounts, products, or drafts.
+              Clears management projects, sites, alerts &amp; reviews. Never
+              touches trader accounts, products, or drafts.
             </p>
           </div>
           <Button
@@ -456,8 +463,8 @@ export default function DataEnvironmentSettingsPage() {
         isOpen={resetOpen}
         onClose={() => setResetOpen(false)}
         onConfirm={handleConfirmReset}
-        title="Reset Management Demo Data?"
-        description="This action cannot be undone and restores management stores to the initial seed."
+        title="Reset Management Data?"
+        description="This action cannot be undone and restores management stores to initial defaults."
         confirmLabel="Reset Management Data"
         typedPhrase="RESET"
         typedPhraseLabel='Type "RESET" to confirm'
@@ -466,7 +473,7 @@ export default function DataEnvironmentSettingsPage() {
         <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs space-y-1.5">
           <p className="font-semibold text-rose-900">
             Cleared: management projects, sites, alerts, reviews, trips,
-            discrepancies, audit log, and simulator data.
+            discrepancies, and audit log.
           </p>
           <p className="font-semibold text-emerald-800">
             Never touched: trader accounts, products, drafts, and IndexedDB media.

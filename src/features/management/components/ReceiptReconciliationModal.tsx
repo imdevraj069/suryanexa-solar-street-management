@@ -101,31 +101,6 @@ export function ReceiptReconciliationModal({
     }
   };
 
-  const handleGenerateSampleUnloadingVideo = async () => {
-    setUploadingVideo(true);
-    try {
-      const { blob, durationSeconds } =
-        await mediaService.generateDevSampleVideo(
-          38,
-          `Unloading Proof · ${consignment.id}`
-        );
-      const asset = await mediaService.saveBlob(blob, {
-        kind: "unloading_video",
-        fileName: `${consignment.id}-unloading.webm`,
-        mimeType: blob.type || "video/webm",
-        durationSeconds,
-        isSimulated: true,
-      });
-      setUnloadingAssetId(asset.id);
-      setUnloadingFileName(asset.fileName);
-      toast.success("Sample unloading video generated");
-    } catch {
-      toast.error("Failed to generate sample clip");
-    } finally {
-      setUploadingVideo(false);
-    }
-  };
-
   const willAutoDiscrepancy = lines.some(
     (l) =>
       l.receivedQuantity !== l.loadedQuantity ||
@@ -164,9 +139,7 @@ export function ReceiptReconciliationModal({
           `Mismatch logged: Discrepancy ${res.discrepancy.id} raised automatically`
         );
       } else {
-        toast.success(
-          `Receipt ${res.receipt.id} verified — payment milestone unlocked!`
-        );
+        toast.success(`Receipt ${res.receipt.id} verified cleanly!`);
       }
       await onSuccess();
       onClose();
@@ -262,15 +235,6 @@ export function ReceiptReconciliationModal({
                 onChange={(e) => void handleVideoFile(e.target.files?.[0])}
               />
             </label>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              isLoading={uploadingVideo}
-              onClick={handleGenerateSampleUnloadingVideo}
-            >
-              Generate Clip
-            </Button>
           </div>
         </div>
 
@@ -394,8 +358,8 @@ export function ReceiptReconciliationModal({
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>
                 <strong>Auto Outcome: DiscrepancyRaised</strong> — Variance /
-                damage / missing serials detected. Discrepancy will open
-                automatically and Payment Milestone will stay Locked.
+                damage / missing serials detected. A discrepancy case will open
+                automatically for review.
               </span>
             </>
           ) : (
@@ -403,8 +367,8 @@ export function ReceiptReconciliationModal({
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
               <span>
                 <strong>Auto Outcome: DeliveryVerified</strong> — Received
-                counts &amp; serials match cleanly. Payment Milestone becomes
-                Eligible.
+                counts &amp; serials match cleanly. Delivery will be marked
+                verified.
               </span>
             </>
           )}

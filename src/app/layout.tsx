@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Onest, Poppins } from "next/font/google";
 import { Toaster } from "@/components/ui/Toaster";
 import { MotionProvider } from "@/components/ui/MotionProvider";
+import { OfflineBanner } from "@/components/ui/OfflineBanner";
 import "./globals.css";
 
 const onest = Onest({
@@ -19,9 +20,14 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "SuryaNEXA Trader Portal — Solar Street-Light Dispatch & Proof",
+  title: "SuryaNEXA — Solar Street-Light Operations Portal",
   description:
-    "Trader portal for Surya NEXA solar street-light consignments: catalogue management, e-way bill verification, driver & vehicle check-in, and 180s loading proof.",
+    "Operations portal for Surya NEXA solar street-light consignments: catalogue management, e-way bill verification, driver & vehicle tracking, and field proof.",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
 };
 
 export const viewport: Viewport = {
@@ -38,6 +44,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${onest.variable} ${poppins.variable}`}>
       <body className="min-h-screen bg-[#ECEFF0] font-sans text-zinc-900 antialiased">
+        <OfflineBanner />
         <MotionProvider>{children}</MotionProvider>
         <Toaster />
         <div className="noise-overlay" aria-hidden="true" />

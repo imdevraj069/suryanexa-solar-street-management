@@ -178,6 +178,13 @@ function LiveTrackingContent() {
             Live Fleet Tracking &amp; Alerts
           </h1>
         </div>
+        <Link
+          href="/management/driver"
+          className="inline-flex h-10 shrink-0 items-center gap-2 self-start rounded-full bg-[#16232e] px-5 font-sans text-xs font-bold text-white shadow-md shadow-zinc-950/15 transition-colors hover:bg-[#1f303e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 sm:self-auto"
+        >
+          <Truck className="h-4 w-4 text-emerald-400" />
+          Manage Drivers
+        </Link>
       </div>
 
       <ViewerReadOnlyBanner contextLabel="Acknowledging or resolving telemetry alerts" />

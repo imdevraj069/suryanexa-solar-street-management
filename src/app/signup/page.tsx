@@ -14,7 +14,6 @@ import {
   FileBadge2,
   KeyRound,
   Mail,
-  Sparkles,
   User,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -40,7 +39,6 @@ export default function SignupPage() {
     register,
     handleSubmit,
     watch,
-    setValue,
     formState: { errors, isValid, isSubmitting },
   } = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -55,39 +53,6 @@ export default function SignupPage() {
       confirmPassword: "",
     },
   });
-
-  const fillDemoSignup = () => {
-    const rand = String(Math.floor(1000 + Math.random() * 9000));
-    setValue("businessName", "Sangam Solar Infra Pvt. Ltd.", {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("contactPerson", "Ankit Tiwari", {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("email", `trader.${rand}@sangamsolar.in`, {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("phone", `983910${rand}`, {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("gstin", "09AABCS9123K1ZP", {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("password", "Surya@2026", {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("confirmPassword", "Surya@2026", {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setServerError(null);
-  };
 
   const passwordValue = watch("password") || "";
   const strength = evaluatePasswordStrength(passwordValue);
@@ -325,18 +290,6 @@ export default function SignupPage() {
           }
           {...register("confirmPassword")}
         />
-
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={fillDemoSignup}
-            title="Populate sample registration details"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#e5e1d4] bg-[#FAF8F3] px-3 py-1 font-sans text-xs font-semibold text-zinc-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 cursor-pointer"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
-            <span>Fill demo</span>
-          </button>
-        </div>
 
         <Button
           type="submit"

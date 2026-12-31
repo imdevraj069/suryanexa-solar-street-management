@@ -7,6 +7,7 @@ import {
   Edit3,
   HardHat,
   IndianRupee,
+  Link2,
   Plus,
   Star,
   Truck,
@@ -30,6 +31,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { Toggle } from "@/components/ui/Toggle";
 import { ManagementBreadcrumbs } from "@/features/management/components/ManagementBreadcrumbs";
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
+import { PartnerOrgsTab } from "@/features/management/components/PartnerOrgsTab";
 import { useStaff } from "@/features/management/context/StaffContext";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { EASE_OUT, INDIAN_STATES, VEHICLE_TYPES } from "@/lib/constants";
@@ -47,13 +49,14 @@ import type {
   Warehouse,
 } from "@/types";
 
-type PartnerTab = "VENDORS" | "INSTALLERS" | "WAREHOUSES" | "RATES";
+type PartnerTab = "VENDORS" | "ORGS" | "INSTALLERS" | "WAREHOUSES" | "RATES";
 
 const TAB_ITEMS: Array<{
   id: PartnerTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
+  { id: "ORGS", label: "Orgs & Supply", icon: Link2 },
   { id: "VENDORS", label: "Traders & Scorecards", icon: Building2 },
   { id: "INSTALLERS", label: "Installers", icon: HardHat },
   { id: "WAREHOUSES", label: "Warehouses", icon: WarehouseIcon },
@@ -65,7 +68,7 @@ export default function PartnersPage() {
   const prefersReduced = useReducedMotion();
   const canWrite = can(staff.role, "partners:write");
 
-  const [tab, setTab] = useState<PartnerTab>("VENDORS");
+  const [tab, setTab] = useState<PartnerTab>("ORGS");
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -433,22 +436,22 @@ export default function PartnersPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-zinc-950">
-            Partners & Performance Scorecards
+            Partners (Traders &amp; Vendors)
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-500">
-            Empanelled suppliers, EPC installers, regional hubs, and contracted
-            freight lanes.
+            Onboard Trader &amp; Vendor organizations, assign multiple projects, manage staff, and link Supply Packages.
           </p>
         </div>
 
-        {canWrite && (
-          <Button
+        {canWrite && tab !== "ORGS" && (
+          <button
             type="button"
-            leftIcon={<Plus className="h-4 w-4" />}
             onClick={openNewModalForTab}
+            className="inline-flex h-10 shrink-0 items-center gap-2.5 self-start rounded-full bg-[#16232e] px-5 font-sans text-xs font-bold text-white shadow-md shadow-zinc-950/15 transition-colors hover:bg-[#1f303e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 sm:self-auto cursor-pointer"
           >
+            <Plus className="h-4 w-4 text-emerald-400" />
             {addButtonLabel}
-          </Button>
+          </button>
         )}
       </div>
 
@@ -505,6 +508,11 @@ export default function PartnersPage() {
         </div>
       ) : (
         <>
+          {/* TAB: ORGS & SUPPLY PACKAGES (from solar-light-project) */}
+          {tab === "ORGS" && (
+            <PartnerOrgsTab canWrite={canWrite} searchQuery={debouncedSearch} />
+          )}
+
           {/* TAB 1: VENDORS + SCORECARDS */}
           {tab === "VENDORS" && (
             <div className="space-y-4">

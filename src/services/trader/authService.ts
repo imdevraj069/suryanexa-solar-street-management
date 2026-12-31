@@ -16,6 +16,7 @@ import {
   DEMO_TRADER_USER_ID,
   ensureSeededTraders,
   isStaffAccountIdentifier,
+  isVendorAccountIdentifier,
   matchesIdentifier,
   type StoredTraderRecord,
 } from "../shared/authShared";
@@ -63,14 +64,15 @@ export const authService = {
     if (isStaffAccountIdentifier(trimmed)) {
       throw new Error("Use the staff login");
     }
+    if (isVendorAccountIdentifier(trimmed)) {
+      throw new Error("Use the vendor login");
+    }
 
     const users = ensureSeededTraders();
     const matched = users.find((u) => matchesIdentifier(u, trimmed));
 
     if (!matched || matched.password !== payload.password) {
-      throw new Error(
-        "Invalid email/phone or password. Try the demo credentials shown below."
-      );
+      throw new Error("Invalid email/phone or password.");
     }
 
     const session: AuthSession = {
@@ -100,6 +102,12 @@ export const authService = {
       isStaffAccountIdentifier(normalizedPhone)
     ) {
       throw new Error("Use the staff login");
+    }
+    if (
+      isVendorAccountIdentifier(normalizedEmail) ||
+      isVendorAccountIdentifier(normalizedPhone)
+    ) {
+      throw new Error("Use the vendor login");
     }
 
     const users = ensureSeededTraders();

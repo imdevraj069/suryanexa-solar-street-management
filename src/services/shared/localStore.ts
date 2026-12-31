@@ -36,6 +36,30 @@ export const STORAGE_KEYS = {
   USER_PREFS: "suryanexa_mgmt_user_prefs_v1",
   SECURITY_POLICY: "suryanexa_mgmt_security_policy_v1",
   LAST_RESET_AT: "suryanexa_mgmt_last_reset_at_v1",
+
+  // Vendor portal keys (strictly namespaced suryanexa_vendor_*_v1)
+  VENDOR_ACCOUNTS: "suryanexa_vendor_accounts_v1",
+  VENDOR_SESSION: "suryanexa_vendor_session_v1",
+  VENDOR_SEED_VERSION: "suryanexa_vendor_seed_version_v1",
+  PURCHASE_ORDERS: "suryanexa_vendor_purchase_orders_v1",
+  PO_CHANGE_REQUESTS: "suryanexa_vendor_po_change_requests_v1",
+  AGREEMENT_TEMPLATES: "suryanexa_vendor_agreement_templates_v1",
+  SIGNED_AGREEMENTS: "suryanexa_vendor_signed_agreements_v1",
+  PROCUREMENT_UPDATES: "suryanexa_vendor_procurement_updates_v1",
+  DISPATCH_LINKS: "suryanexa_vendor_dispatch_links_v1",
+  WARRANTY_HANDOVERS: "suryanexa_vendor_warranty_handovers_v1",
+  VENDOR_NOTIFICATIONS: "suryanexa_vendor_notifications_v1",
+  VENDOR_COUNTERS: "suryanexa_vendor_counters_v1",
+  // Field operations keys (agents, drivers, surveys)
+  FIELD_AGENTS: "suryanexa_mgmt_field_agents_v1",
+  TRUCK_DRIVERS: "suryanexa_mgmt_truck_drivers_v1",
+  DRIVER_CHECKPOINTS: "suryanexa_mgmt_driver_checkpoints_v1",
+  SITE_SURVEYS: "suryanexa_mgmt_site_surveys_v1",
+  PARTNER_ORGS: "suryanexa_mgmt_partner_orgs_v1",
+  PARTNER_ORG_MEMBERS: "suryanexa_mgmt_partner_org_members_v1",
+  PARTNER_PROJECT_LINKS: "suryanexa_mgmt_partner_project_links_v1",
+  SUPPLY_PACKAGE_LINKS: "suryanexa_mgmt_supply_package_links_v1",
+  LOCATION_CLUSTERS: "suryanexa_mgmt_location_clusters_v1",
 } as const;
 
 export const MANAGEMENT_STORAGE_KEYS: readonly string[] = [
@@ -63,6 +87,27 @@ export const MANAGEMENT_STORAGE_KEYS: readonly string[] = [
   STORAGE_KEYS.ROUTE_TAT_OVERRIDES,
   STORAGE_KEYS.USER_PREFS,
   STORAGE_KEYS.SECURITY_POLICY,
+  STORAGE_KEYS.VENDOR_ACCOUNTS,
+  STORAGE_KEYS.VENDOR_SESSION,
+  STORAGE_KEYS.VENDOR_SEED_VERSION,
+  STORAGE_KEYS.PURCHASE_ORDERS,
+  STORAGE_KEYS.PO_CHANGE_REQUESTS,
+  STORAGE_KEYS.AGREEMENT_TEMPLATES,
+  STORAGE_KEYS.SIGNED_AGREEMENTS,
+  STORAGE_KEYS.PROCUREMENT_UPDATES,
+  STORAGE_KEYS.DISPATCH_LINKS,
+  STORAGE_KEYS.WARRANTY_HANDOVERS,
+  STORAGE_KEYS.VENDOR_NOTIFICATIONS,
+  STORAGE_KEYS.VENDOR_COUNTERS,
+  STORAGE_KEYS.FIELD_AGENTS,
+  STORAGE_KEYS.TRUCK_DRIVERS,
+  STORAGE_KEYS.DRIVER_CHECKPOINTS,
+  STORAGE_KEYS.SITE_SURVEYS,
+  STORAGE_KEYS.PARTNER_ORGS,
+  STORAGE_KEYS.PARTNER_ORG_MEMBERS,
+  STORAGE_KEYS.PARTNER_PROJECT_LINKS,
+  STORAGE_KEYS.SUPPLY_PACKAGE_LINKS,
+  STORAGE_KEYS.LOCATION_CLUSTERS,
 ];
 
 export function isBrowser(): boolean {
@@ -106,17 +151,22 @@ export function removeStorageKey(key: string): void {
   }
 }
 
+function cookieSecurityFlag(): string {
+  if (typeof window === "undefined") return "";
+  return window.location.protocol === "https:" ? "; Secure" : "";
+}
+
 export function setTraderSessionCookie(userId: string): void {
   if (typeof document === "undefined") return;
   const maxAge = 60 * 60 * 24 * 7; // 7 days
   document.cookie = `${SESSION_COOKIE_NAMES.TRADER}=${encodeURIComponent(
     userId
-  )}; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
+  )}; Path=/; Max-Age=${maxAge}; SameSite=Lax${cookieSecurityFlag()}`;
 }
 
 export function clearTraderSessionCookie(): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${SESSION_COOKIE_NAMES.TRADER}=; Path=/; Max-Age=0; SameSite=Lax`;
+  document.cookie = `${SESSION_COOKIE_NAMES.TRADER}=; Path=/; Max-Age=0; SameSite=Lax${cookieSecurityFlag()}`;
 }
 
 export function setMgmtSessionCookie(userId: string, role: StaffRole): void {
@@ -125,12 +175,26 @@ export function setMgmtSessionCookie(userId: string, role: StaffRole): void {
   const value = `mgmt:${role}:${userId}`;
   document.cookie = `${SESSION_COOKIE_NAMES.MANAGEMENT}=${encodeURIComponent(
     value
-  )}; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
+  )}; Path=/; Max-Age=${maxAge}; SameSite=Lax${cookieSecurityFlag()}`;
 }
 
 export function clearMgmtSessionCookie(): void {
   if (typeof document === "undefined") return;
-  document.cookie = `${SESSION_COOKIE_NAMES.MANAGEMENT}=; Path=/; Max-Age=0; SameSite=Lax`;
+  document.cookie = `${SESSION_COOKIE_NAMES.MANAGEMENT}=; Path=/; Max-Age=0; SameSite=Lax${cookieSecurityFlag()}`;
+}
+
+export function setVendorSessionCookie(vendorId: string): void {
+  if (typeof document === "undefined") return;
+  const maxAge = 60 * 60 * 24 * 7;
+  const value = `vendor:${vendorId}`;
+  document.cookie = `${SESSION_COOKIE_NAMES.VENDOR}=${encodeURIComponent(
+    value
+  )}; Path=/; Max-Age=${maxAge}; SameSite=Lax${cookieSecurityFlag()}`;
+}
+
+export function clearVendorSessionCookie(): void {
+  if (typeof document === "undefined") return;
+  document.cookie = `${SESSION_COOKIE_NAMES.VENDOR}=; Path=/; Max-Age=0; SameSite=Lax${cookieSecurityFlag()}`;
 }
 
 // Legacy aliases preserved for backward compatibility

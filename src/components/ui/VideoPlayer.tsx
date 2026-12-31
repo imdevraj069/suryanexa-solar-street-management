@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, Download, Film } from "lucide-react";
+import { AlertTriangle, Download, Film, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 interface VideoPlayerProps {
@@ -10,16 +10,19 @@ interface VideoPlayerProps {
   mimeType?: string;
   loadingText?: string;
   className?: string;
+  onRefreshUrl?: () => void | Promise<void>;
 }
 
 export function VideoPlayer({
   src,
   fileName = "loading-proof.webm",
   mimeType,
-  loadingText = "Loading video stream from IndexedDB...",
+  loadingText = "Loading video stream...",
   className,
+  onRefreshUrl,
 }: VideoPlayerProps) {
   const [hasError, setHasError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   if (!src) {
     return (
@@ -58,14 +61,35 @@ export function VideoPlayer({
             Download the original proof file to inspect locally.
           </p>
         </div>
-        <a
-          href={src}
-          download={fileName}
-          className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 font-sans text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
-        >
-          <Download className="h-3.5 w-3.5" />
-          Download Video Proof
-        </a>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {onRefreshUrl && (
+            <button
+              type="button"
+              disabled={retrying}
+              onClick={async () => {
+                setRetrying(true);
+                setHasError(false);
+                try {
+                  await onRefreshUrl();
+                } finally {
+                  setRetrying(false);
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-2 font-sans text-xs font-semibold text-white hover:bg-white/25 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <RotateCcw className={cn("h-3.5 w-3.5", retrying && "animate-spin")} />
+              {retrying ? "Refreshing link..." : "Retry stream"}
+            </button>
+          )}
+          <a
+            href={src}
+            download={fileName}
+            className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 font-sans text-xs font-semibold text-white hover:bg-emerald-500 transition-colors"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download Video Proof
+          </a>
+        </div>
       </div>
     );
   }

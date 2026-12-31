@@ -97,12 +97,17 @@ export default function DisplayPrefsSettingsPage() {
             }
             options={[
               { value: "/management/dashboard", label: "Operations Dashboard" },
+              { value: "/management/analytics", label: "Operations Analytics" },
               {
                 value: "/management/verification",
                 label: "Verification Queue",
               },
               { value: "/management/consignments", label: "Consignments" },
               { value: "/management/tracking", label: "Live Fleet Tracking" },
+              { value: "/management/surveys", label: "Surveys & Review" },
+              { value: "/management/agents", label: "Field Agents" },
+              { value: "/management/driver", label: "Truck Drivers" },
+              { value: "/management/clusters", label: "Location Clusters" },
             ]}
           />
 

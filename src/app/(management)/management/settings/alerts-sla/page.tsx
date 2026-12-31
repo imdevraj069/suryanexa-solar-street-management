@@ -44,6 +44,9 @@ type SlaFormValues = {
   checkpointIntervalKm: number;
   defaultGeofenceMeters: number;
   ewayExpiringWarningHours: number;
+  vendorResponseWindowHours: number;
+  vendorUpdateIntervalHours: number;
+  warrantyDocDueDays: number;
 };
 
 const SLA_LABELS: Record<keyof SlaFormValues, string> = {
@@ -56,6 +59,9 @@ const SLA_LABELS: Record<keyof SlaFormValues, string> = {
   checkpointIntervalKm: "Checkpoint Interval",
   defaultGeofenceMeters: "Default Geofence Radius",
   ewayExpiringWarningHours: "E-Way Expiry Warning",
+  vendorResponseWindowHours: "PO Response Window",
+  vendorUpdateIntervalHours: "Procurement Update Interval",
+  warrantyDocDueDays: "Warranty Doc Due Window",
 };
 
 function toFormValues(sla: SlaConfig): SlaFormValues {
@@ -72,6 +78,9 @@ function toFormValues(sla: SlaConfig): SlaFormValues {
       sla.ewayExpiringWarningHours ??
       DEFAULT_SLA_CONFIG.ewayExpiringWarningHours ??
       24,
+    vendorResponseWindowHours: sla.vendorResponseWindowHours ?? 24,
+    vendorUpdateIntervalHours: sla.vendorUpdateIntervalHours ?? 48,
+    warrantyDocDueDays: sla.warrantyDocDueDays ?? 7,
   };
 }
 
@@ -510,6 +519,52 @@ export default function AlertsSlaSettingsPage() {
               error={form.errors.ewayExpiringWarningHours}
               disabled={!canEdit}
               onChange={(val) => form.setField("ewayExpiringWarningHours", val)}
+            />
+          </div>
+        </ReadOnlyField>
+      </SettingsSection>
+
+      {/* 4b. Vendor PO & Procurement SLAs */}
+      <SettingsSection
+        id="sla-vendor"
+        title="Vendor PO & Procurement SLAs"
+        description="Response, factory update, and post-delivery warranty submission windows enforced in the Vendor Portal."
+        icon={<Clock className="h-4 w-4" />}
+      >
+        <ReadOnlyField locked={!canEdit}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <FieldWithUnit
+              label="PO Response Window"
+              value={form.values.vendorResponseWindowHours ?? 24}
+              defaultValue={defaultSla.vendorResponseWindowHours ?? 24}
+              unit="hrs"
+              min={4}
+              max={168}
+              helperText="Time given to vendor to accept, decline, or request change on an issued PO."
+              disabled={!canEdit}
+              onChange={(val) => form.setField("vendorResponseWindowHours", val)}
+            />
+            <FieldWithUnit
+              label="Procurement Update Interval"
+              value={form.values.vendorUpdateIntervalHours ?? 48}
+              defaultValue={defaultSla.vendorUpdateIntervalHours ?? 48}
+              unit="hrs"
+              min={12}
+              max={240}
+              helperText="Flags overdue banner when no factory progress update is posted."
+              disabled={!canEdit}
+              onChange={(val) => form.setField("vendorUpdateIntervalHours", val)}
+            />
+            <FieldWithUnit
+              label="Warranty Doc Due Window"
+              value={form.values.warrantyDocDueDays ?? 7}
+              defaultValue={defaultSla.warrantyDocDueDays ?? 7}
+              unit="hrs"
+              min={1}
+              max={60}
+              helperText="Days after delivery to upload warranty cards, test reports & serials."
+              disabled={!canEdit}
+              onChange={(val) => form.setField("warrantyDocDueDays", val)}
             />
           </div>
         </ReadOnlyField>

@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import {
+  BarChart3,
   Bell,
   Database,
   FolderKanban,
@@ -66,6 +67,15 @@ export const SETTINGS_NAV_ITEMS: SettingsNavItem[] = [
     icon: FolderKanban,
     keywords: ["project", "site", "csv", "import", "bulk", "lat", "lng", "archive", "district"],
     visibleIf: "settings.projects.manage",
+  },
+  {
+    id: "reports",
+    label: "Reports & MIS",
+    href: "/management/reports",
+    group: "Operations",
+    icon: BarChart3,
+    keywords: ["report", "reports", "mis", "export", "csv", "pdf", "analytics", "summary"],
+    visibleIf: "management:view",
   },
   {
     id: "staff",

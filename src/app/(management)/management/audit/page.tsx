@@ -193,7 +193,7 @@ export default function AuditLogPage() {
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-500">
             Every approval, rejection, alert acknowledgment, stage update, and
-            payment action recorded chronologically.
+            operational action recorded chronologically.
           </p>
         </div>
 

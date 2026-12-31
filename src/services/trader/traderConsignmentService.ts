@@ -11,10 +11,18 @@ import {
 } from "../shared/authShared";
 import {
   appendAuditEntry,
-  devOverrideTransition,
   executeStateTransition,
   pushAppNotification,
 } from "../shared/consignmentCore";
+import {
+  aggregateConsignmentItemsFromShipments,
+  getShipmentProgress,
+  isSplitConsignment,
+  normalizeShipmentsForSubmit,
+  resolveShipmentDriver,
+  resolveShipmentEWayBill,
+  resolveShipmentVehicle,
+} from "@/lib/shipments";
 import {
   emitAppSyncEvent,
   isBrowser,
@@ -545,6 +553,8 @@ function toDraft(c: Consignment): ConsignmentDraft {
     driver: c.driver,
     vehicle: c.vehicle,
     loadingProof: c.loadingProof,
+    isSplitShipment: c.isSplitShipment,
+    shipments: c.shipments,
     declarationAccepted: Boolean(c.declarationAccepted),
     resubmissionReason: c.resubmissionReason,
     resubmissionRequestedFields: c.resubmissionRequestedFields,
@@ -609,7 +619,9 @@ export const traderConsignmentService = {
         (c) =>
           c.traderId === traderId &&
           c.id === draftId &&
-          (c.status === "DRAFT" || c.status === "RESUBMISSION_REQUESTED")
+          (c.status === "DRAFT" ||
+            c.status === "RESUBMISSION_REQUESTED" ||
+            (isSplitConsignment(c) && getShipmentProgress(c).pending > 0))
       );
       return explicit ? toDraft(explicit) : null;
     }
@@ -656,8 +668,11 @@ export const traderConsignmentService = {
     );
     const existing = existingIdx >= 0 ? all[existingIdx] : null;
     const preservedStatus =
-      existing?.status === "RESUBMISSION_REQUESTED"
-        ? "RESUBMISSION_REQUESTED"
+      existing &&
+      (existing.status === "RESUBMISSION_REQUESTED" ||
+        (isSplitConsignment(existing) &&
+          getShipmentProgress(existing).submitted > 0))
+        ? existing.status
         : "DRAFT";
 
     const traderUser = ensureSeededTraders().find((u) => u.id === traderId);
@@ -681,6 +696,8 @@ export const traderConsignmentService = {
       driver: draft.driver ?? existing?.driver,
       vehicle: draft.vehicle ?? existing?.vehicle,
       loadingProof: draft.loadingProof ?? existing?.loadingProof,
+      isSplitShipment: draft.isSplitShipment ?? existing?.isSplitShipment,
+      shipments: draft.shipments ?? existing?.shipments,
       declarationAccepted:
         draft.declarationAccepted ?? existing?.declarationAccepted ?? false,
       timeline: existing?.timeline?.length
@@ -770,20 +787,40 @@ export const traderConsignmentService = {
       (c) => c.traderId === traderId && c.id === draft.id
     );
 
+    const isSplit = isSplitConsignment(draft);
+    const normalizedShipments =
+      isSplit && draft.shipments
+        ? normalizeShipmentsForSubmit(draft.shipments)
+        : undefined;
+    const primaryShipment = normalizedShipments?.[0];
+    const finalItems =
+      normalizedShipments && normalizedShipments.length > 1
+        ? aggregateConsignmentItemsFromShipments(draft.items, normalizedShipments)
+        : draft.items;
+    const finalEwayBill = primaryShipment?.ewayBill ?? draft.ewayBill;
+    const finalDriver = primaryShipment?.driver ?? draft.driver;
+    const finalVehicle = primaryShipment?.vehicle ?? draft.vehicle;
+    const finalLoadingProof =
+      primaryShipment?.loadingProof ?? draft.loadingProof;
+
     if (existingRecord && existingRecord.status === "RESUBMISSION_REQUESTED") {
       const updated = executeStateTransition({
         consignmentId: existingRecord.id,
         toStatus: "LOADED_PENDING_VERIFICATION",
         session,
         actorName,
-        note: "Updated & resubmitted by trader for verification",
+        note: normalizedShipments
+          ? `Updated & resubmitted across ${normalizedShipments.length} shipments`
+          : "Updated & resubmitted by trader for verification",
         patch: {
           currentStep: 6,
-          items: draft.items,
-          ewayBill: draft.ewayBill,
-          driver: draft.driver,
-          vehicle: draft.vehicle,
-          loadingProof: draft.loadingProof,
+          items: finalItems,
+          ewayBill: finalEwayBill,
+          driver: finalDriver,
+          vehicle: finalVehicle,
+          loadingProof: finalLoadingProof,
+          isSplitShipment: isSplit || undefined,
+          shipments: normalizedShipments,
           declarationAccepted: true,
           submittedAt: new Date().toISOString(),
         },
@@ -792,7 +829,9 @@ export const traderConsignmentService = {
         audience: "MANAGEMENT",
         severity: "info",
         title: `Consignment ${updated.id} resubmitted`,
-        message: `${updated.traderBusinessName || actorName} uploaded updated dispatch proof for review.`,
+        message: `${updated.traderBusinessName || actorName} uploaded updated dispatch proof${
+          normalizedShipments ? ` (${normalizedShipments.length} shipments)` : ""
+        } for review.`,
         linkHref: `/management/verification/${updated.id}`,
       });
       return updated;
@@ -814,11 +853,13 @@ export const traderConsignmentService = {
       projectId: existingRecord?.projectId || "proj-up-east",
       status: "LOADED_PENDING_VERIFICATION",
       currentStep: 6,
-      items: draft.items,
-      ewayBill: draft.ewayBill,
-      driver: draft.driver,
-      vehicle: draft.vehicle,
-      loadingProof: draft.loadingProof,
+      items: finalItems,
+      ewayBill: finalEwayBill,
+      driver: finalDriver,
+      vehicle: finalVehicle,
+      loadingProof: finalLoadingProof,
+      isSplitShipment: isSplit || undefined,
+      shipments: normalizedShipments,
       declarationAccepted: true,
       timeline: [
         {
@@ -830,10 +871,12 @@ export const traderConsignmentService = {
         },
         {
           status: "LOADED",
-          timestamp: draft.loadingProof?.recordedAt || now,
+          timestamp: finalLoadingProof?.recordedAt || now,
           actor: actorName,
           actorRole: "trader",
-          note: "Vehicle loaded & loading video captured",
+          note: normalizedShipments
+            ? `${normalizedShipments.length} shipments loaded & video proof captured`
+            : "Vehicle loaded & loading video captured",
         },
         {
           status: "LOADED_PENDING_VERIFICATION",
@@ -841,7 +884,9 @@ export const traderConsignmentService = {
           actor: actorName,
           actorRole: "trader",
           actorId: traderId,
-          note: "Submitted for Surya Sangam verification",
+          note: normalizedShipments
+            ? `Submitted with ${normalizedShipments.length} shipments for Surya Sangam verification`
+            : "Submitted for Surya Sangam verification",
         },
       ],
       createdAt: draft.createdAt || now,
@@ -869,7 +914,11 @@ export const traderConsignmentService = {
       audience: "MANAGEMENT",
       severity: "info",
       title: `New verification request: ${submitted.id}`,
-      message: `${submitted.traderBusinessName || actorName} submitted ${submitted.items.length} line items (${submitted.vehicle?.registrationNumber || "Vehicle pending"}).`,
+      message: `${submitted.traderBusinessName || actorName} submitted ${submitted.items.length} line items${
+        normalizedShipments
+          ? ` across ${normalizedShipments.length} shipments`
+          : ` (${submitted.vehicle?.registrationNumber || "Vehicle pending"})`
+      }.`,
       linkHref: `/management/verification/${submitted.id}`,
     });
 
@@ -886,16 +935,169 @@ export const traderConsignmentService = {
     return submitted;
   },
 
-  async devSimulateApproval(
+  async submitSingleShipment(
     traderId: string,
-    id: string
+    draft: ConsignmentDraft,
+    shipmentId: string,
+    actorName = "Trader"
   ): Promise<Consignment> {
-    await simulateLatency(350, 600);
+    await simulateLatency(400, 700);
     if (!isBrowser()) {
-      throw new Error("Action requires browser context.");
+      throw new Error("Submission requires a browser session.");
     }
     requireTraderSession();
-    return devOverrideTransition(traderId, id);
+    if (!draft.shipments || draft.shipments.length < 2) {
+      throw new Error("Single-shipment submission requires a split consignment.");
+    }
+
+    const target = draft.shipments.find((s) => s.id === shipmentId);
+    if (!target) {
+      throw new Error("Shipment not found.");
+    }
+    if (!target.loadingProof?.videoAssetId) {
+      throw new Error(
+        `Record a live loading video for ${target.label} before submitting.`
+      );
+    }
+
+    const all = ensureDemoConsignmentsSeeded(traderId);
+    const existingRecord = all.find(
+      (c) => c.traderId === traderId && c.id === draft.id
+    );
+    const officialId = draft.id.startsWith("NX-C-")
+      ? draft.id
+      : getNextCounterId(all);
+    const now = new Date().toISOString();
+    const traderUser = ensureSeededTraders().find((u) => u.id === traderId);
+
+    const updatedShipments = draft.shipments.map((shp) => {
+      if (shp.id !== shipmentId) return shp;
+      const resolvedEwb = resolveShipmentEWayBill(shp, draft.shipments!);
+      const resolvedDrv = resolveShipmentDriver(shp, draft.shipments!);
+      const resolvedVeh = resolveShipmentVehicle(shp, draft.shipments!);
+      return {
+        ...shp,
+        items: shp.items
+          .filter((i) => i.plannedQuantity > 0)
+          .map((i) => ({
+            ...i,
+            loadedQuantity: i.loadedQuantity ?? i.plannedQuantity,
+          })),
+        ewayBill: resolvedEwb ? { ...resolvedEwb } : undefined,
+        driver: resolvedDrv ? { ...resolvedDrv } : undefined,
+        vehicle: resolvedVeh ? { ...resolvedVeh } : undefined,
+        loadingProof: shp.loadingProof ? { ...shp.loadingProof } : undefined,
+        status: "LOADED_PENDING_VERIFICATION" as const,
+        submittedAt: now,
+        updatedAt: now,
+      };
+    });
+
+    const primary =
+      updatedShipments.find((s) => s.id === shipmentId) || updatedShipments[0];
+    const progress = getShipmentProgress({
+      isSplitShipment: true,
+      shipments: updatedShipments,
+    });
+    const aggregatedItems = aggregateConsignmentItemsFromShipments(
+      draft.items,
+      updatedShipments
+    );
+
+    const prevTimeline = existingRecord?.timeline?.length
+      ? existingRecord.timeline
+      : [
+          {
+            status: "DRAFT" as const,
+            timestamp: draft.createdAt || now,
+            actor: actorName,
+            actorRole: "trader" as const,
+            note: "Consignment draft created",
+          },
+        ];
+
+    const record: Consignment = {
+      id: officialId,
+      traderId,
+      traderBusinessName:
+        existingRecord?.traderBusinessName ||
+        traderUser?.businessName ||
+        actorName,
+      poNumber:
+        existingRecord?.poNumber ||
+        `PO-UPEDA-2026-${String(Math.floor(850 + Math.random() * 140))}`,
+      projectId: existingRecord?.projectId || "proj-up-east",
+      siteId: existingRecord?.siteId,
+      siteName: existingRecord?.siteName,
+      district: existingRecord?.district,
+      status: "LOADED_PENDING_VERIFICATION",
+      currentStep: draft.currentStep || 5,
+      items: aggregatedItems,
+      ewayBill: existingRecord?.ewayBill || primary.ewayBill,
+      driver: existingRecord?.driver || primary.driver,
+      vehicle: existingRecord?.vehicle || primary.vehicle,
+      loadingProof: existingRecord?.loadingProof || primary.loadingProof,
+      isSplitShipment: true,
+      shipments: updatedShipments,
+      declarationAccepted: Boolean(draft.declarationAccepted),
+      timeline: [
+        ...prevTimeline,
+        {
+          status: "LOADED_PENDING_VERIFICATION",
+          timestamp: now,
+          actor: actorName,
+          actorRole: "trader",
+          actorId: traderId,
+          note: `${target.label} sent for Surya Sangam verification (${progress.submitted}/${progress.total} shipments submitted)`,
+        },
+      ],
+      createdAt: existingRecord?.createdAt || draft.createdAt || now,
+      updatedAt: now,
+      submittedAt: existingRecord?.submittedAt || now,
+    };
+
+    const withoutOld = all.filter(
+      (c) => !(c.traderId === traderId && c.id === draft.id)
+    );
+    writeJsonStorage(STORAGE_KEYS.CONSIGNMENTS, [record, ...withoutOld]);
+    emitAppSyncEvent("suryanexa:consignments-updated");
+
+    appendAuditEntry({
+      actorId: traderId,
+      actorName,
+      actorRole: "trader",
+      action: "CONSIGNMENT_SHIPMENT_SUBMITTED",
+      entityType: "CONSIGNMENT",
+      entityId: record.id,
+      summary: `${record.id} · ${target.label} submitted (${progress.submitted}/${progress.total} shipments)`,
+    });
+
+    pushAppNotification({
+      audience: "MANAGEMENT",
+      severity: "info",
+      title: `${target.label} ready for review: ${record.id}`,
+      message: `${record.traderBusinessName || actorName} submitted ${target.label} (${progress.submitted}/${progress.total} shipments).`,
+      linkHref: `/management/verification/${record.id}`,
+    });
+
+    const activeMap = readJsonStorage<ActiveDraftMap>(
+      STORAGE_KEYS.ACTIVE_DRAFT,
+      {}
+    );
+    if (progress.allSubmitted) {
+      if (activeMap[traderId] === draft.id || activeMap[traderId] === officialId) {
+        const nextActive = { ...activeMap };
+        delete nextActive[traderId];
+        writeJsonStorage(STORAGE_KEYS.ACTIVE_DRAFT, nextActive);
+      }
+    } else {
+      writeJsonStorage<ActiveDraftMap>(STORAGE_KEYS.ACTIVE_DRAFT, {
+        ...activeMap,
+        [traderId]: officialId,
+      });
+    }
+
+    return record;
   },
 
   async getDashboardSummary(traderId: string): Promise<DashboardSummary> {
@@ -919,7 +1121,7 @@ export const traderConsignmentService = {
           c.status === "DELIVERED" ||
           c.status === "COMPLETED"
       ).length,
-      recentConsignments: consignments.slice(0, 6),
+      recentConsignments: consignments.slice(0, 20),
     };
   },
 };

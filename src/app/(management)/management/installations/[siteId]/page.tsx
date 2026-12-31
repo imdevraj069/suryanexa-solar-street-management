@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  BadgeCheck,
   Calendar,
   CheckCircle2,
   Lock,
@@ -167,7 +168,7 @@ export default function SiteDetailPipelinePage() {
       <div>
         <ManagementBreadcrumbs
           items={[
-            { label: "Installations", href: "/management/installations" },
+            { label: "Installations & QC", href: "/management/installations" },
             { label: site.code },
           ]}
         />
@@ -194,9 +195,31 @@ export default function SiteDetailPipelinePage() {
             </p>
           </div>
 
-          <Link href="/management/qc">
-            <Button type="button" size="sm" variant="outline">
-              QC &amp; Handover Console
+          <Link href={`/management/qc?site=${site.id}`}>
+            <Button
+              type="button"
+              size="sm"
+              variant={
+                site.stage === "DUSK_DAWN_TESTING" && !site.handoverComplete
+                  ? "secondary"
+                  : "outline"
+              }
+              leftIcon={
+                <BadgeCheck
+                  className={cn(
+                    "h-3.5 w-3.5",
+                    site.stage === "DUSK_DAWN_TESTING" && !site.handoverComplete
+                      ? "text-emerald-400"
+                      : "text-emerald-700"
+                  )}
+                />
+              }
+            >
+              {site.handoverComplete
+                ? "View QC & Handover"
+                : site.stage === "DUSK_DAWN_TESTING"
+                ? "Run QC & Handover"
+                : "QC & Handover Console"}
             </Button>
           </Link>
         </div>

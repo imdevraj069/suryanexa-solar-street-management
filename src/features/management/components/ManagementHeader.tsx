@@ -2,9 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertOctagon,
   AlertTriangle,
   Bell,
   CheckCheck,
@@ -30,14 +31,20 @@ import { cn } from "@/lib/cn";
 
 interface ManagementHeaderProps {
   staff: StaffUser;
+  openDiscrepanciesCount?: number;
   onOpenMobileDrawer: () => void;
 }
 
 export function ManagementHeader({
   staff,
+  openDiscrepanciesCount = 0,
   onOpenMobileDrawer,
 }: ManagementHeaderProps) {
   const router = useRouter();
+  const pathname = usePathname() || "";
+  const isDiscrepanciesActive =
+    pathname === "/management/discrepancies" ||
+    pathname.startsWith("/management/discrepancies/");
   const nowMs = useNow(15000);
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedQuery = useDebouncedValue(searchQuery, 300);
@@ -305,6 +312,26 @@ export function ManagementHeader({
             </span>
           </div>
 
+          {/* Discrepancies Icon Button */}
+          <Link
+            href="/management/discrepancies"
+            aria-label={`Discrepancies (${openDiscrepanciesCount} open)`}
+            aria-current={isDiscrepanciesActive ? "page" : undefined}
+            className={cn(
+              "relative flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full border bg-white text-zinc-700 shadow-2xs transition-colors hover:text-zinc-950 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600",
+              isDiscrepanciesActive
+                ? "border-emerald-500 text-zinc-950"
+                : "border-zinc-200/75"
+            )}
+          >
+            <AlertOctagon className="h-[17px] w-[17px] sm:h-[18px] sm:w-[18px]" />
+            {openDiscrepanciesCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#F43F5E] px-1 font-sans text-[10px] font-bold text-white ring-2 ring-[#ECEFF0]">
+                {openDiscrepanciesCount > 9 ? "9+" : openDiscrepanciesCount}
+              </span>
+            )}
+          </Link>
+
           {/* Notification Bell */}
           <div ref={notifRef} className="relative">
             <button
@@ -434,8 +461,17 @@ export function ManagementHeader({
             </AnimatePresence>
           </div>
 
-          {/* Role + Name Chip */}
-          <div className="hidden lg:flex h-10 items-center gap-2 rounded-full border border-zinc-200/75 bg-white py-1.5 pl-2 pr-3.5 shadow-2xs">
+          {/* Role + Name Chip -> Settings */}
+          <Link
+            href="/management/settings"
+            aria-label="Open user settings"
+            className={cn(
+              "hidden lg:flex h-10 items-center gap-2 rounded-full border bg-white py-1.5 pl-2 pr-3.5 shadow-2xs transition-colors hover:border-emerald-400 hover:bg-emerald-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer",
+              pathname.startsWith("/management/settings")
+                ? "border-emerald-500"
+                : "border-zinc-200/75"
+            )}
+          >
             <Badge
               variant={roleMeta.badgeVariant}
               className="px-2 py-0.5 text-[10px]"
@@ -445,7 +481,7 @@ export function ManagementHeader({
             <span className="max-w-[130px] truncate font-sans text-xs font-semibold text-zinc-900">
               {staff.name}
             </span>
-          </div>
+          </Link>
         </div>
       </div>
     </header>

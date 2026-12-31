@@ -2,6 +2,7 @@ import type { AppRole, StaffRole } from "@/types";
 
 export type PermissionAction =
   | "trader:manage_consignment"
+  | "vendor:portal"
   | "management:view"
   | "verification:review"
   | "consignment:transition"
@@ -21,10 +22,16 @@ export type PermissionAction =
   | "settings.data.manage"
   | "settings.security.manage"
   | "prefs.edit.self"
-  | "dev:simulator";
+  | "po.create"
+  | "po.issue"
+  | "po.cancel"
+  | "po.change.review"
+  | "vendor.manage"
+  | "warranty.review";
 
 const ROLE_CAPABILITIES: Record<AppRole, ReadonlySet<PermissionAction>> = {
   trader: new Set<PermissionAction>(["trader:manage_consignment"]),
+  vendor: new Set<PermissionAction>(["vendor:portal"]),
   viewer: new Set<PermissionAction>(["management:view", "prefs.edit.self"]),
   poc: new Set<PermissionAction>([
     "management:view",
@@ -37,6 +44,8 @@ const ROLE_CAPABILITIES: Record<AppRole, ReadonlySet<PermissionAction>> = {
     "qc:approve",
     "partners:write",
     "prefs.edit.self",
+    "po.change.review",
+    "warranty.review",
   ]),
   admin: new Set<PermissionAction>([
     "management:view",
@@ -58,7 +67,12 @@ const ROLE_CAPABILITIES: Record<AppRole, ReadonlySet<PermissionAction>> = {
     "settings.data.manage",
     "settings.security.manage",
     "prefs.edit.self",
-    "dev:simulator",
+    "po.create",
+    "po.issue",
+    "po.cancel",
+    "po.change.review",
+    "vendor.manage",
+    "warranty.review",
   ]),
 };
 
@@ -87,6 +101,12 @@ export const MANAGEMENT_PERMISSION_MATRIX: PermissionMatrixEntry[] = [
   { action: "settings.projects.manage", label: "Manage Projects, Sites & CSV Import", group: "Settings" },
   { action: "settings.security.manage", label: "Configure Org Security Policies", group: "Settings" },
   { action: "settings.data.manage", label: "Export/Import Settings & Reset Demo Data", group: "Settings" },
+  { action: "po.create", label: "Create Purchase Orders", group: "Operations" },
+  { action: "po.issue", label: "Issue Purchase Orders to Vendors", group: "Operations" },
+  { action: "po.cancel", label: "Cancel Purchase Orders", group: "Operations" },
+  { action: "po.change.review", label: "Review PO Change Requests", group: "Operations" },
+  { action: "vendor.manage", label: "Onboard, Verify & Suspend Vendors", group: "Settings" },
+  { action: "warranty.review", label: "Review & Accept/Reject Warranty Docs", group: "Operations" },
 ];
 
 /**
@@ -118,7 +138,7 @@ export const STAFF_ROLE_META: Record<
     shortLabel: "Admin",
     badgeVariant: "emerald",
     description:
-      "Full console access including payments release, SLA config, staff users, and audit trail.",
+      "Full console access including SLA config, staff users, analytics, and audit trail.",
   },
   poc: {
     label: "POC Verifier",

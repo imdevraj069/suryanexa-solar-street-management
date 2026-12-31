@@ -36,7 +36,6 @@ export interface SubmitStageReportInput {
   polesCompletedToday: number;
   checklist: StageChecklistItem[];
   mediaAssets: StageMediaItem[];
-  allowSimulatorBypass?: boolean;
 }
 
 const STAGE_PROGRESS_PCT: Record<InstallationStageKey, number> = {
@@ -122,9 +121,7 @@ export const installationService = {
   async submitStageReport(input: SubmitStageReportInput): Promise<StageReport> {
     await simulateLatency(320, 560);
     if (!isBrowser()) throw new Error("Browser session required.");
-    const session = input.allowSimulatorBypass
-      ? requireStaffPermission("dev:simulator")
-      : requireStaffPermission("installation:approve");
+    const session = requireStaffPermission("installation:approve");
     ensureManagementSeeded();
 
     const sites = readJsonStorage<Site[]>(STORAGE_KEYS.SITES, []);

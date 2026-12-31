@@ -26,6 +26,7 @@ interface FileDropzoneProps {
   error?: string;
   hint?: string;
   enableCameraCapture?: boolean;
+  cameraOnly?: boolean;
   onOpenCamera?: () => void;
   isBusy?: boolean;
 }
@@ -42,6 +43,7 @@ export function FileDropzone({
   error,
   hint,
   enableCameraCapture = false,
+  cameraOnly = false,
   onOpenCamera,
   isBusy = false,
 }: FileDropzoneProps) {
@@ -51,11 +53,37 @@ export function FileDropzone({
   const [dragActive, setDragActive] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
+  const cameraEnabled = enableCameraCapture || cameraOnly;
   const displayError = error || localError;
 
   const validateAndEmit = async (file: File | undefined) => {
     if (!file) return;
     setLocalError(null);
+
+    const lowerName = file.name.toLowerCase();
+    if (file.type === "image/svg+xml" || lowerName.endsWith(".svg")) {
+      setLocalError("SVG uploads are blocked for security. Please upload PNG, JPG, WebP, or PDF.");
+      return;
+    }
+
+    const EXT_MIME_MAP: Record<string, string[]> = {
+      ".pdf": ["application/pdf"],
+      ".png": ["image/png"],
+      ".jpg": ["image/jpeg"],
+      ".jpeg": ["image/jpeg"],
+      ".webp": ["image/webp"],
+      ".mp4": ["video/mp4"],
+      ".webm": ["video/webm"],
+      ".mov": ["video/quicktime"],
+    };
+    const dotIdx = lowerName.lastIndexOf(".");
+    const ext = dotIdx >= 0 ? lowerName.slice(dotIdx) : "";
+    if (ext && EXT_MIME_MAP[ext] && file.type && !EXT_MIME_MAP[ext].includes(file.type)) {
+      setLocalError(
+        `File extension (${ext}) does not match detected type (${file.type}).`
+      );
+      return;
+    }
 
     const isAllowedType =
       allowedMimeTypes.length === 0 || allowedMimeTypes.includes(file.type);
@@ -81,7 +109,7 @@ export function FileDropzone({
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragActive(false);
-    if (isBusy) return;
+    if (isBusy || cameraOnly) return;
     await validateAndEmit(e.dataTransfer.files?.[0]);
   };
 
@@ -90,7 +118,7 @@ export function FileDropzone({
   return (
     <div className="space-y-1.5">
       <label
-        htmlFor={inputId}
+        htmlFor={cameraOnly ? undefined : inputId}
         className="flex items-center gap-1 font-sans text-xs sm:text-[13px] font-semibold text-zinc-800"
       >
         <span>{label}</span>
@@ -101,22 +129,24 @@ export function FileDropzone({
         )}
       </label>
 
-      {/* Hidden standard file picker */}
-      <input
-        ref={fileInputRef}
-        id={inputId}
-        type="file"
-        accept={accept}
-        className="sr-only"
-        onChange={async (e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          await validateAndEmit(f);
-        }}
-      />
+      {/* Hidden standard file picker (disabled in cameraOnly mode) */}
+      {!cameraOnly && (
+        <input
+          ref={fileInputRef}
+          id={inputId}
+          type="file"
+          accept={accept}
+          className="sr-only"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            e.target.value = "";
+            await validateAndEmit(f);
+          }}
+        />
+      )}
 
       {/* Hidden mobile rear camera capture input */}
-      {enableCameraCapture && (
+      {cameraEnabled && (
         <input
           ref={cameraInputRef}
           type="file"
@@ -162,7 +192,7 @@ export function FileDropzone({
               </p>
 
               <div className="mt-3 flex flex-wrap gap-2">
-                {enableCameraCapture && (
+                {cameraEnabled && (
                   <Button
                     type="button"
                     size="sm"
@@ -181,16 +211,18 @@ export function FileDropzone({
                   </Button>
                 )}
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={isBusy}
-                  leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  Replace
-                </Button>
+                {!cameraOnly && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isBusy}
+                    leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Replace
+                  </Button>
+                )}
 
                 {onRemove && (
                   <Button
@@ -211,15 +243,19 @@ export function FileDropzone({
         </div>
       ) : (
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragActive(true);
-          }}
-          onDragLeave={() => setDragActive(false)}
-          onDrop={handleDrop}
+          onDragOver={
+            cameraOnly
+              ? undefined
+              : (e) => {
+                  e.preventDefault();
+                  setDragActive(true);
+                }
+          }
+          onDragLeave={cameraOnly ? undefined : () => setDragActive(false)}
+          onDrop={cameraOnly ? undefined : handleDrop}
           className={cn(
             "rounded-2xl border-2 border-dashed p-5 text-center transition-all",
-            dragActive
+            dragActive && !cameraOnly
               ? "border-emerald-500 bg-emerald-50/60"
               : displayError
               ? "border-rose-300 bg-rose-50/30"
@@ -227,18 +263,26 @@ export function FileDropzone({
           )}
         >
           <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-white border border-zinc-200 text-emerald-700 shadow-xs">
-            <UploadCloud className="h-5 w-5" />
+            {cameraOnly ? (
+              <Camera className="h-5 w-5" />
+            ) : (
+              <UploadCloud className="h-5 w-5" />
+            )}
           </div>
 
           <p className="mt-3 font-sans text-xs sm:text-sm font-semibold text-zinc-900">
-            {isBusy ? "Saving file..." : "Drop file here or choose an option"}
+            {isBusy
+              ? "Saving photo..."
+              : cameraOnly
+              ? "Capture a live photo using your camera"
+              : "Drop file here or choose an option"}
           </p>
           {hint && (
             <p className="mt-1 font-sans text-xs text-zinc-500">{hint}</p>
           )}
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-            {enableCameraCapture && (
+            {cameraEnabled && (
               <Button
                 type="button"
                 size="sm"
@@ -256,16 +300,18 @@ export function FileDropzone({
                 Take photo
               </Button>
             )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={isBusy}
-              leftIcon={<UploadCloud className="h-4 w-4" />}
-              onClick={() => fileInputRef.current?.click()}
-            >
-              Upload file
-            </Button>
+            {!cameraOnly && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isBusy}
+                leftIcon={<UploadCloud className="h-4 w-4" />}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                Upload file
+              </Button>
+            )}
           </div>
         </div>
       )}

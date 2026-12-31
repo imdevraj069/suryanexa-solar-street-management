@@ -181,7 +181,7 @@ export default function DiscrepancyDetailPage() {
       setDiscrepancy(updated);
       setResolveModalOpen(false);
       setResolutionNotes("");
-      toast.success("Discrepancy resolved & payment milestone unlocked!");
+      toast.success("Discrepancy resolved!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Resolution failed");
     } finally {
@@ -259,7 +259,7 @@ export default function DiscrepancyDetailPage() {
 
       <ViewerReadOnlyBanner contextLabel="Discrepancy resolution and vendor explanation requests" />
 
-      {/* Payment Hold Status Banner */}
+      {/* Discrepancy Hold Status Banner */}
       <div
         className={cn(
           "flex items-center gap-3 rounded-2xl border p-4 text-xs sm:text-sm font-medium",
@@ -281,8 +281,7 @@ export default function DiscrepancyDetailPage() {
                 </span>
               )}
               <p className="text-xs opacity-90 mt-0.5">
-                {discrepancy.resolutionNotes} — Payment milestone is now unlocked
-                as Eligible.
+                {discrepancy.resolutionNotes}
               </p>
             </div>
           </>
@@ -290,9 +289,8 @@ export default function DiscrepancyDetailPage() {
           <>
             <Lock className="h-5 w-5 shrink-0" />
             <span>
-              <strong>Payment Milestone Held:</strong> Consignment{" "}
-              {discrepancy.consignmentId} settlement remains locked until this
-              discrepancy is resolved.
+              <strong>Discrepancy Open:</strong> Consignment{" "}
+              {discrepancy.consignmentId} requires review and resolution.
             </span>
           </>
         )}
@@ -560,7 +558,7 @@ export default function DiscrepancyDetailPage() {
       <Modal
         isOpen={resolveModalOpen}
         onClose={() => setResolveModalOpen(false)}
-        title="Resolve Discrepancy & Unlock Payment"
+        title="Resolve Discrepancy"
         description={`Outcome: ${resolutionType.replace(/_/g, " ")}`}
         size="sm"
       >

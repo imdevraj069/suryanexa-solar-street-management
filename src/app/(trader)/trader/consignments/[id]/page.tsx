@@ -12,16 +12,16 @@ import {
   Download,
   FileEdit,
   FileText,
+  GitFork,
   Lock,
   MapPin,
   Package,
   Truck,
   User as UserIcon,
   Video,
-  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
-import type { Consignment, ConsignmentStatus, User } from "@/types";
+import type { Consignment, ConsignmentStatus } from "@/types";
 import { EASE_OUT } from "@/lib/constants";
 import {
   formatDateTime,
@@ -30,10 +30,12 @@ import {
   formatShortDate,
   formatTimer,
 } from "@/lib/formatters";
+import { getShipmentProgress, isSplitConsignment } from "@/lib/shipments";
 import { authService } from "@/services/trader/authService";
 import { consignmentService } from "@/services/trader/traderConsignmentService";
 import { mediaService } from "@/services/shared/mediaService";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
+import { ShipmentsBreakdown } from "@/components/consignments/ShipmentsBreakdown";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -175,16 +177,12 @@ function ExpandableSection({
   );
 }
 
-const IS_DEV = process.env.NODE_ENV === "development";
-
 export default function ConsignmentDetailPage() {
   const params = useParams<{ id: string }>();
   const consignmentId = params?.id || "";
 
-  const [user, setUser] = useState<User | null>(null);
   const [consignment, setConsignment] = useState<Consignment | null>(null);
   const [loading, setLoading] = useState(true);
-  const [simulating, setSimulating] = useState(false);
 
   const [ewbUrl, setEwbUrl] = useState<string | null>(null);
   const [ewbMime, setEwbMime] = useState<string | null>(null);
@@ -197,7 +195,6 @@ export default function ConsignmentDetailPage() {
     try {
       const current = await authService.getCurrentUser();
       if (!current) return;
-      setUser(current);
       const item = await consignmentService.get(current.id, consignmentId);
       setConsignment(item);
     } finally {
@@ -262,23 +259,6 @@ export default function ConsignmentDetailPage() {
     };
   }, [consignment]);
 
-  const handleSimulateApproval = async () => {
-    if (!user || !consignment) return;
-    setSimulating(true);
-    try {
-      const updated = await consignmentService.devSimulateApproval(
-        user.id,
-        consignment.id
-      );
-      setConsignment(updated);
-      toast.success(`Status advanced to "${updated.status}"`);
-    } catch {
-      toast.error("Could not advance status");
-    } finally {
-      setSimulating(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="w-full space-y-4">
@@ -311,15 +291,47 @@ export default function ConsignmentDetailPage() {
   }
 
   const currentRank = STATUS_RANK[consignment.status];
-  const canSimulateAdvance =
-    IS_DEV &&
-    (consignment.status === "LOADED" ||
-      consignment.status === "LOADED_PENDING_VERIFICATION" ||
-      consignment.status === "DISPATCH_APPROVED" ||
-      consignment.status === "IN_TRANSIT");
+  const splitProgress = getShipmentProgress(consignment);
 
   return (
     <div className="w-full space-y-5">
+      {/* Pending Shipments Banner (Progressive Dispatch) */}
+      {isSplitConsignment(consignment) && splitProgress.pending > 0 && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div>
+            <p className="font-display text-sm font-bold">
+              {splitProgress.submitted}/{splitProgress.total} shipments sent ·{" "}
+              {splitProgress.pending} pending loading video
+            </p>
+            <p className="mt-0.5 font-sans text-xs text-amber-900/80">
+              Continue preparing the remaining shipment(s) of this consignment
+              and upload their live 20–180s yard loading videos when ready.
+            </p>
+          </div>
+          <Link
+            href={`/trader/consignments/new?draftId=${consignment.id}${
+              splitProgress.nextPendingShipmentId
+                ? `&shipmentId=${splitProgress.nextPendingShipmentId}`
+                : ""
+            }`}
+            className="shrink-0"
+          >
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              leftIcon={<FileEdit className="h-3.5 w-3.5" />}
+            >
+              Upload{" "}
+              {splitProgress.pendingShipments[0]?.label || "Next Shipment"}
+            </Button>
+          </Link>
+        </div>
+      )}
+
       {/* Top Breadcrumb & Summary */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -336,6 +348,12 @@ export default function ConsignmentDetailPage() {
               {consignment.id}
             </h1>
             <ConsignmentStatusBadge status={consignment.status} />
+            {isSplitConsignment(consignment) && consignment.shipments && (
+              <Badge variant="emerald" className="font-mono">
+                <GitFork className="h-3.5 w-3.5" />
+                {consignment.shipments.length} Shipments
+              </Badge>
+            )}
           </div>
           <p className="mt-1 font-sans text-xs text-zinc-500">
             Last updated {formatDateTime(consignment.updatedAt)}
@@ -359,20 +377,6 @@ export default function ConsignmentDetailPage() {
                   : "Resume in Wizard"}
               </Button>
             </Link>
-          )}
-
-          {canSimulateAdvance && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              isLoading={simulating}
-              loadingText="Advancing..."
-              onClick={handleSimulateApproval}
-              leftIcon={<Wrench className="h-3.5 w-3.5 text-amber-600" />}
-            >
-              Simulate approval
-            </Button>
           )}
         </div>
       </div>
@@ -450,7 +454,7 @@ export default function ConsignmentDetailPage() {
             </p>
             <p className="mt-0.5 font-sans text-xs sm:text-sm">
               Surya Sangam recorded a shortage or damage variance at unloading.
-              Payment milestone is held pending discrepancy resolution.
+              Resolution is pending review.
             </p>
           </div>
         </div>
@@ -538,7 +542,13 @@ export default function ConsignmentDetailPage() {
         </ol>
       </section>
 
-      {/* Expandable Inspection Sections */}
+      {/* Split Shipments Breakdown (when shipped in multiple shipments) */}
+      {isSplitConsignment(consignment) && (
+        <ShipmentsBreakdown consignment={consignment} />
+      )}
+
+      {/* Expandable Inspection Sections (Single Shipment) */}
+      {!isSplitConsignment(consignment) && (
       <div className="space-y-3">
         {/* 1. Products */}
         <ExpandableSection
@@ -844,6 +854,7 @@ export default function ConsignmentDetailPage() {
           )}
         </ExpandableSection>
       </div>
+      )}
     </div>
   );
 }

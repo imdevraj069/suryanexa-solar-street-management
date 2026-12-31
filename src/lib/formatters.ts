@@ -223,7 +223,9 @@ export function downloadCsvFile(
 ): void {
   if (typeof window === "undefined") return;
   const escape = (val: string | number | boolean | undefined | null) => {
-    const str = val === undefined || val === null ? "" : String(val);
+    const raw = val === undefined || val === null ? "" : String(val);
+    // Neutralize CSV formula injection (Excel/Sheets interpret leading = + - @ \t \r as formulas)
+    const str = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     if (/[",\n\r]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   ClipboardList,
   FileEdit,
+  GitFork,
   PlusCircle,
   RefreshCw,
   Truck,
@@ -18,10 +19,17 @@ import {
   formatINR,
   getDateSectionLabel,
 } from "@/lib/formatters";
+import {
+  getConsignmentTotalInvoiceValue,
+  getShipmentProgress,
+  isSplitConsignment,
+  summarizeShipmentTransport,
+} from "@/lib/shipments";
 import { authService } from "@/services/trader/authService";
 import { consignmentService } from "@/services/trader/traderConsignmentService";
 import { SearchSortBar } from "@/components/ui/SearchSortBar";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
@@ -91,7 +99,14 @@ function ConsignmentsListContent() {
         (c.ewayBill?.ewayBillNumber || "").toLowerCase().includes(q) ||
         (c.ewayBill?.fromState || "").toLowerCase().includes(q) ||
         (c.ewayBill?.toState || "").toLowerCase().includes(q) ||
-        c.items.some((i) => i.productName.toLowerCase().includes(q))
+        c.items.some((i) => i.productName.toLowerCase().includes(q)) ||
+        (c.shipments || []).some(
+          (s) =>
+            (s.label || "").toLowerCase().includes(q) ||
+            (s.driver?.name || "").toLowerCase().includes(q) ||
+            (s.vehicle?.registrationNumber || "").toLowerCase().includes(q) ||
+            (s.ewayBill?.ewayBillNumber || "").toLowerCase().includes(q)
+        )
       );
     });
 
@@ -255,10 +270,18 @@ function ConsignmentsListContent() {
                   );
                   const isDraft = item.status === "DRAFT";
                   const isResubmit = item.status === "RESUBMISSION_REQUESTED";
+                  const isSplit = isSplitConsignment(item);
+                  const splitProgress = getShipmentProgress(item);
+                  const hasPendingShipments = isSplit && splitProgress.pending > 0;
                   const targetHref =
                     isDraft || isResubmit
                       ? `/trader/consignments/new?draftId=${item.id}`
+                      : hasPendingShipments && splitProgress.nextPendingShipmentId
+                      ? `/trader/consignments/new?draftId=${item.id}&shipmentId=${splitProgress.nextPendingShipmentId}`
                       : `/trader/consignments/${item.id}`;
+
+                  const transport = summarizeShipmentTransport(item);
+                  const displayInvoice = getConsignmentTotalInvoiceValue(item);
 
                   return (
                     <article
@@ -272,6 +295,17 @@ function ConsignmentsListContent() {
                               {item.id}
                             </span>
                             <ConsignmentStatusBadge status={item.status} />
+                            {isSplit && (
+                              <Badge
+                                variant={hasPendingShipments ? "amber" : "emerald"}
+                                className="font-mono text-[11px]"
+                              >
+                                <GitFork className="h-3 w-3" />
+                                {splitProgress.isPartiallySubmitted
+                                  ? `${splitProgress.submitted}/${splitProgress.total} Sent`
+                                  : `${transport.shipmentCount} Shipments`}
+                              </Badge>
+                            )}
                           </div>
 
                           <p className="font-sans text-xs sm:text-sm font-medium text-zinc-800">
@@ -287,14 +321,26 @@ function ConsignmentsListContent() {
                           </p>
 
                           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-sans text-xs text-zinc-500">
-                            {item.vehicle?.registrationNumber && (
-                              <span className="inline-flex items-center gap-1 font-mono text-zinc-700">
+                            {isSplit ? (
+                              <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
                                 <Truck className="h-3.5 w-3.5 text-emerald-700" />
-                                {item.vehicle.registrationNumber}
+                                {transport.summaryText}
+                                {transport.uniqueVehicles.length > 0
+                                  ? ` (${transport.uniqueVehicles.join(", ")})`
+                                  : ""}
                               </span>
-                            )}
-                            {item.driver?.name && (
-                              <span>Driver: {item.driver.name}</span>
+                            ) : (
+                              <>
+                                {item.vehicle?.registrationNumber && (
+                                  <span className="inline-flex items-center gap-1 font-mono text-zinc-700">
+                                    <Truck className="h-3.5 w-3.5 text-emerald-700" />
+                                    {item.vehicle.registrationNumber}
+                                  </span>
+                                )}
+                                {item.driver?.name && (
+                                  <span>Driver: {item.driver.name}</span>
+                                )}
+                              </>
                             )}
                             {item.ewayBill?.ewayBillNumber && (
                               <span className="font-mono">
@@ -308,8 +354,8 @@ function ConsignmentsListContent() {
                         <div className="flex items-center justify-between gap-4 border-t border-zinc-100 pt-3 lg:border-t-0 lg:pt-0 shrink-0">
                           <div className="lg:text-right">
                             <p className="font-mono font-black text-emerald-700 text-base sm:text-lg tracking-tight whitespace-nowrap">
-                              {item.ewayBill?.invoiceValue
-                                ? formatINR(item.ewayBill.invoiceValue)
+                              {displayInvoice > 0
+                                ? formatINR(displayInvoice)
                                 : "—"}
                             </p>
                             <p className="font-sans text-[10px] uppercase tracking-wider text-zinc-400">
@@ -321,9 +367,13 @@ function ConsignmentsListContent() {
                             <Button
                               type="button"
                               size="sm"
-                              variant={isDraft || isResubmit ? "secondary" : "outline"}
+                              variant={
+                                isDraft || isResubmit || hasPendingShipments
+                                  ? "secondary"
+                                  : "outline"
+                              }
                               leftIcon={
-                                isDraft || isResubmit ? (
+                                isDraft || isResubmit || hasPendingShipments ? (
                                   <FileEdit className="h-3.5 w-3.5" />
                                 ) : undefined
                               }
@@ -331,6 +381,8 @@ function ConsignmentsListContent() {
                             >
                               {isResubmit
                                 ? "Edit & Resubmit"
+                                : splitProgress.isPartiallySubmitted
+                                ? `Upload Next (${splitProgress.pending} left)`
                                 : isDraft
                                 ? "Resume"
                                 : "Inspect"}

@@ -4,18 +4,18 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  AlertOctagon,
   AlertTriangle,
   ArrowLeftRight,
   ArrowRight,
   Check,
+  ClipboardCheck,
   Clock,
-  MapPin,
   MapPinned,
   Maximize2,
   ScrollText,
   ShieldCheck,
   Truck,
+  UserCheck,
   Wrench,
 } from "lucide-react";
 /* Commented out alongside Pipeline Funnel chart:
@@ -36,6 +36,8 @@ import { EASE_OUT } from "@/lib/constants";
 import { formatElapsedAge } from "@/lib/formatters";
 import { useNow } from "@/hooks/useNow";
 import { alertService } from "@/services/management/alertService";
+import { agentService } from "@/services/management/agentService";
+import { surveyService } from "@/services/management/surveyService";
 import {
   reportService,
   type ManagementDashboardSnapshot,
@@ -53,6 +55,12 @@ export default function ManagementDashboardPage() {
   const [snapshot, setSnapshot] = useState<ManagementDashboardSnapshot | null>(
     null
   );
+  const [opsCounts, setOpsCounts] = useState({
+    pendingSurveys: 0,
+    totalSurveys: 0,
+    activeAgents: 0,
+    totalAgents: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [acknowledgingId, setAcknowledgingId] = useState<string | null>(null);
   const [mobileFeedTab, setMobileFeedTab] = useState<"ATTENTION" | "ALERTS">(
@@ -64,8 +72,22 @@ export default function ManagementDashboardPage() {
 
   const loadSnapshot = useCallback(async () => {
     try {
-      const data = await reportService.getDashboardSnapshot();
+      const [data, surveys, agentsRes] = await Promise.all([
+        reportService.getDashboardSnapshot(),
+        surveyService.list().catch(() => []),
+        agentService.list().catch(() => ({ agents: [], projects: [] })),
+      ]);
       setSnapshot(data);
+      const pendingSurveys = surveys.filter(
+        (s) => s.reviewStatus === "submitted" || s.reviewStatus === "under_review"
+      ).length;
+      const activeAgents = agentsRes.agents.filter((a) => a.status === "active").length;
+      setOpsCounts({
+        pendingSurveys,
+        totalSurveys: surveys.length,
+        activeAgents,
+        totalAgents: agentsRes.agents.length,
+      });
     } catch {
       toast.error("Failed to load operations dashboard");
     } finally {
@@ -148,23 +170,22 @@ export default function ManagementDashboardPage() {
       surface: "whiteMint",
     },
     {
-      label: "Arriving Today",
-      value: snapshot.kpis.arrivingToday,
-      sub: "Scheduled geofence ETA",
-      href: "/management/tracking",
-      icon: MapPin,
-      mobileImportant: false,
-      surface: "mintWash",
+      label: "Pending Surveys",
+      value: opsCounts.pendingSurveys,
+      sub: `${opsCounts.totalSurveys} total field submissions`,
+      href: "/management/surveys",
+      icon: ClipboardCheck,
+      mobileImportant: true,
+      surface: opsCounts.pendingSurveys > 0 ? "amberWash" : "mintWash",
     },
     {
-      label: "Open Discrepancies",
-      value: snapshot.kpis.openDiscrepancies,
-      sub: "Milestones on hold",
-      href: "/management/discrepancies",
-      icon: AlertOctagon,
+      label: "Active Agents",
+      value: `${opsCounts.activeAgents}/${opsCounts.totalAgents}`,
+      sub: "Live field survey team",
+      href: "/management/agents",
+      icon: UserCheck,
       mobileImportant: true,
-      surface:
-        snapshot.kpis.openDiscrepancies > 0 ? "whiteRose" : "whiteNeutral",
+      surface: "mintWash",
     },
     {
       label: "Delayed (Past TAT)",

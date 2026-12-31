@@ -9,6 +9,7 @@ import type {
 } from "@/types";
 import {
   assertRole,
+  ConflictError,
   ensureSeededTraders,
   ForbiddenError,
   ValidationError,
@@ -32,7 +33,7 @@ export const CONSIGNMENT_TRANSITION_RULES: TransitionRule[] = [
   {
     from: ["DRAFT", "LOADED", "RESUBMISSION_REQUESTED"],
     to: "LOADED_PENDING_VERIFICATION",
-    allowedRoles: ["trader"],
+    allowedRoles: ["trader", "vendor"],
     label: "Submit for Surya Sangam Verification",
   },
   {
@@ -196,6 +197,8 @@ export interface TransitionParams {
   actorName: string;
   note?: string;
   patch?: Partial<Consignment>;
+  /** Optimistic concurrency guard: if provided and different from current.updatedAt, throws 409 ConflictError. */
+  expectedUpdatedAt?: string;
 }
 
 export function executeStateTransition({
@@ -205,6 +208,7 @@ export function executeStateTransition({
   actorName,
   note,
   patch,
+  expectedUpdatedAt,
 }: TransitionParams): Consignment {
   if (!isBrowser()) {
     throw new ValidationError("Consignment transitions require a browser session.");
@@ -217,6 +221,11 @@ export function executeStateTransition({
   }
 
   const current = all[idx];
+  if (expectedUpdatedAt && current.updatedAt !== expectedUpdatedAt) {
+    throw new ConflictError(
+      `Consignment ${consignmentId} was changed by another user. Reload and review before retrying.`
+    );
+  }
   const rule = findTransitionRule(current.status, toStatus);
   if (!rule) {
     throw new ValidationError(
@@ -265,60 +274,4 @@ export function executeStateTransition({
   });
 
   return updated;
-}
-
-const DEV_OVERRIDE_CHAIN: Partial<Record<ConsignmentStatus, ConsignmentStatus>> = {
-  LOADED: "LOADED_PENDING_VERIFICATION",
-  LOADED_PENDING_VERIFICATION: "DISPATCH_APPROVED",
-  RESUBMISSION_REQUESTED: "LOADED_PENDING_VERIFICATION",
-  DISPATCH_APPROVED: "IN_TRANSIT",
-  IN_TRANSIT: "DELIVERY_VERIFIED",
-};
-
-/**
- * Dev-only actor override so the Trader detail demo button still exercises the state machine
- * cleanly without granting POC/Admin privileges in production.
- */
-export function devOverrideTransition(
-  traderId: string,
-  consignmentId: string
-): Consignment {
-  if (process.env.NODE_ENV === "production") {
-    throw new ForbiddenError("Dev simulation overrides are disabled in production.");
-  }
-  const all = readAllConsignmentsRaw();
-  const current = all.find((c) => c.id === consignmentId && c.traderId === traderId);
-  if (!current) {
-    throw new ValidationError("Consignment not found.");
-  }
-
-  const nextStatus = DEV_OVERRIDE_CHAIN[current.status];
-  if (!nextStatus) {
-    return current;
-  }
-
-  const noteMap: Partial<Record<ConsignmentStatus, string>> = {
-    LOADED_PENDING_VERIFICATION: "Submitted via Dev Simulator",
-    DISPATCH_APPROVED: "Dispatch approved (Dev Actor Override)",
-    IN_TRANSIT: "Vehicle exited gate check (Dev Actor Override)",
-    DELIVERY_VERIFIED: "Site delivery verified (Dev Actor Override)",
-  };
-
-  return executeStateTransition({
-    consignmentId,
-    toStatus: nextStatus,
-    session: {
-      userId: "dev-sangam-sim",
-      role: nextStatus === "LOADED_PENDING_VERIFICATION" ? "trader" : "poc",
-      name: "Surya Sangam Ops (Dev Sim)",
-    },
-    actorName: "Surya Sangam Ops (Dev Sim)",
-    note: noteMap[nextStatus],
-    patch:
-      nextStatus === "DISPATCH_APPROVED"
-        ? { approvedAt: new Date().toISOString(), approvedBy: "Dev Simulator" }
-        : nextStatus === "DELIVERY_VERIFIED"
-        ? { deliveryVerifiedAt: new Date().toISOString() }
-        : undefined,
-  });
 }

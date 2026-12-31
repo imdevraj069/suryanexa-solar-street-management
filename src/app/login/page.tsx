@@ -13,12 +13,11 @@ import {
   KeyRound,
   Mail,
   Phone,
-  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { loginSchema, type LoginFormValues } from "@/lib/validators";
 import { detectIdentifierType } from "@/lib/formatters";
-import { authService, DEMO_CREDENTIALS } from "@/services/trader/authService";
+import { authService } from "@/services/trader/authService";
 import { AuthLayout } from "@/features/trader/components/auth/AuthLayout";
 import { ForgotPasswordModal } from "@/features/trader/components/auth/ForgotPasswordModal";
 import { Input } from "@/components/ui/Input";
@@ -38,7 +37,6 @@ function LoginFormContent() {
     register,
     handleSubmit,
     watch,
-    setValue,
     formState: { errors, isValid, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -51,18 +49,6 @@ function LoginFormContent() {
 
   const identifierValue = watch("identifier");
   const detectedType = detectIdentifierType(identifierValue || "");
-
-  const fillDemoCredentials = () => {
-    setValue("identifier", DEMO_CREDENTIALS.email, {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setValue("password", DEMO_CREDENTIALS.password, {
-      shouldValidate: true,
-      shouldDirty: true,
-    });
-    setServerError(null);
-  };
 
   const handlePasswordKeyState = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (typeof e.getModifierState === "function") {
@@ -187,17 +173,7 @@ function LoginFormContent() {
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-3 pt-0.5">
-            <button
-              type="button"
-              onClick={fillDemoCredentials}
-              title={`Demo: ${DEMO_CREDENTIALS.email} · ${DEMO_CREDENTIALS.password}`}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#e5e1d4] bg-[#FAF8F3] px-3.5 py-1.5 font-sans text-xs font-semibold text-zinc-800 transition-colors hover:border-emerald-400 hover:bg-emerald-50 hover:text-emerald-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-700" />
-              <span>Fill demo</span>
-            </button>
-
+          <div className="flex items-center justify-end gap-3 pt-0.5">
             <button
               type="button"
               onClick={() => setForgotOpen(true)}

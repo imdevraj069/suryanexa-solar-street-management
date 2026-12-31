@@ -115,6 +115,8 @@ export interface ApiErrorPayload {
   code: string;       // e.g. "FORBIDDEN", "UNAUTHORIZED", "VALIDATION_ERROR", "CONFLICT", "NOT_FOUND"
   message: string;    // Human-readable explanation rendered by UI toasts/alerts
   status: number;     // HTTP status (400, 401, 403, 404, 409, 422, 500)
+  fieldErrors?: Record<string, string>; // Per-field validation messages mapped to inputs
+  requestId?: string; // Echoed X-Request-Id for support/debugging
   details?: Record<string, unknown>;
 }
 
@@ -125,6 +127,33 @@ export interface PaginatedResult<T> {
   total: number;      // Total matching records across pages
 }
 ```
+
+### Going Live (Switching From Mock to Real Backend)
+1. Copy `.env.example` to `.env.local` and set:
+   ```env
+   NEXT_PUBLIC_DATA_SOURCE=api
+   NEXT_PUBLIC_API_BASE_URL=https://api.suryanexa.in
+   NEXT_PUBLIC_API_TIMEOUT_MS=15000
+   NEXT_PUBLIC_WS_TRACKING_URL=wss://api.suryanexa.in/api/tracking/ws
+   NEXT_PUBLIC_APP_ENV=production
+   ```
+2. Confirm **Settings → Data & Environment** shows **`Live REST API`** (`API`).
+3. Backend contract requirements (full list in [`API_CONTRACT_CHECKLIST.md`](./API_CONTRACT_CHECKLIST.md)):
+   - `httpOnly; Secure; SameSite=Lax` cookies + CORS with `Access-Control-Allow-Credentials: true`
+   - Standard `ApiErrorPayload` (`code`, `message`, `status`, `fieldErrors`, `requestId`) & `PaginatedResult<T>`
+   - Echo `X-Request-Id`, honor `Idempotency-Key` on mutations, enforce optimistic concurrency (`409 CONFLICT`)
+   - Presigned uploads: `POST /api/{section}/media/presign` → direct `PUT` → `POST /confirm`, plus `GET /api/{section}/media/:assetId`
+4. **Chaos Mode (dev only):** In `npm run dev`, click the bottom-right **Chaos** pill to inject 3G/slow latency, 400–503 responses, timeouts, offline banner, 401 expiry, malformed JSON, and mid-upload drops. Excluded from `NODE_ENV=production` builds.
+5. **Verification:** Run `npm run verify` (`typecheck` + `lint` + `build` + `check:prod-strings`). Run `node scripts/check-prod-strings.mjs --strict` for live API builds.
+
+### Manual Test Script (Real Phone + Real Backend)
+1. **Auth & Role Guards:** Log in across trader, staff (`admin`, `poc`, `viewer`), and vendor; confirm cross-portal redirects and cross-tab logout sync.
+2. **Upload on Weak Signal:** Record a 60–180s video on throttled 3G (Android Chrome + iOS Safari); verify progress, retry after drop (draft intact), and remote playback.
+3. **Offline Recovery:** Toggle Airplane mode; confirm amber offline banner appears, drafts stay saved, and app recovers online.
+4. **Session Expiry:** Expire session cookie mid-wizard; confirm 401 redirects to login with `?next=` and draft resumes.
+5. **Two-User Conflict (409):** Open one consignment in two staff tabs; approve in Tab 1 then Tab 2 → confirm `409` reload prompt.
+6. **Tracking Feed Stale:** Stop GPS pings on `/track/[token]` & `/management/tracking`; confirm stale/reconnecting indicator and polling fallback.
+7. **Accessibility & Zoom:** Keyboard-tab through login, wizard, modal, and dock; verify 200% zoom, 44px mobile touch targets, and reduced motion.
 
 ### 2. Auth & Role Permission Matrix (`src/lib/permissions.ts`, `src/services/shared/authShared.ts`)
 Backend middleware must validate session tokens (`HttpOnly` cookie or `Authorization: Bearer`) and reject cross-portal access with `403 FORBIDDEN`. Every management service method calls `assertRole` / `requireStaffPermission`:
@@ -269,6 +298,67 @@ Currently, media binaries (`Blob`) are stored in IndexedDB (`idb-keyval`) and st
 | `settingsService.exportSettingsBundle` / `importSettingsBundle` / `reseedMissingDemoData` / `resetDemoData` | `/api/management/settings/data/*` | `GET`/`POST` | `admin` | JSON bundle backup/restore & scoped management sandbox reset |
 | `settingsService.listSettingsHistory` / `revertHistoryEntry` | `/api/management/settings/history` | `GET`/`POST` | `admin` | Filtered settings audit diff log & SLA/override revert |
 | `simulationService.*` (8 methods) | *Dev-only (`NODE_ENV !== 'production'`)* | — | `admin` | Driver/Installer app simulator (`stepTripRoute`, `injectLongHalt`, `injectRouteDeviation`, `injectGpsLost`, `markCheckpointReached`, `simulateArrival`, `simulateUnloadingReceipt`, `simulateStageReport`) |
+
+---
+
+## Vendor Portal (`/vendor/*`)
+
+Strictly isolated third portal for OEMs & suppliers who fulfil Purchase Orders issued by Surya Sangam.
+
+- **Separate Auth & Cookie**: `suryanexa_vendor_session` (`role: "vendor"`). No self-signup — vendors are onboarded by Surya Sangam admins with a one-time temporary password and forced password rotation on first login (`/vendor/change-password`).
+- **3-Way ESLint Isolation**: `eslint.config.mjs` enforces `no-restricted-imports` preventing any cross-imports between `trader`, `management`, and `vendor`.
+- **Vendor Scoping**: Every `vendorPortalService` method enforces `assertRole(session, ["vendor"])` and `record.vendorId === session.vendorId`.
+- **Shared Dispatch Wizard**: Wizard step components were moved to `src/components/wizard/` and reused by both `/trader/consignments/new` and `/vendor/dispatch/new?po=...`.
+
+### Vendor Demo Credentials (`/vendor/login`)
+- `vendor1@suryanexa-demo.com` / `Vendor@123` (Prayag Solar Components Pvt. Ltd.)
+- `vendor2@suryanexa-demo.com` / `Vendor@123` (Awadh Energy & Batteries LLP)
+- `vendor3@suryanexa-demo.com` / `Vendor@123` (Kashi Galvanized Poles & Structures)
+
+### Backend Integration Checklist — Vendor & PO Endpoints
+
+| Service Method | REST Endpoint | Method | Role | Notes |
+| --- | --- | --- | --- | --- |
+| `vendorAuthService.login(payload)` | `/api/vendor/auth/login` | `POST` | Public | Email/phone + password; rejects staff/trader & suspended vendors |
+| `vendorAuthService.logout()` | `/api/vendor/auth/logout` | `POST` | `vendor` | Clears `suryanexa_vendor_session` |
+| `vendorAuthService.getCurrentVendor()` | `/api/vendor/auth/me` | `GET` | `vendor` | Current vendor account profile |
+| `vendorAuthService.changePassword(payload)` | `/api/vendor/auth/change-password` | `POST` | `vendor` | Clears `mustChangePassword` flag |
+| `vendorAuthService.updateProfile(payload)` | `/api/vendor/profile` | `PATCH` | `vendor` | Contact, yard address, bank details (masked on read) |
+| `vendorAuthService.uploadDocument(kind, file)` | `/api/vendor/profile/documents` | `POST` | `vendor` | Presigned upload for GST cert / PAN card |
+| `vendorPortalService.getDashboard()` | `/api/vendor/dashboard` | `GET` | `vendor` | KPIs, needs-action items, recent activity |
+| `vendorPortalService.listPurchaseOrders(params)` | `/api/vendor/purchase-orders` | `GET` | `vendor` | Paginated `{items,page,pageSize,total}` scoped by `vendorId` |
+| `vendorPortalService.getPurchaseOrderDetail(poId)` | `/api/vendor/purchase-orders/:poId` | `GET` | `vendor` | PO + change requests + agreement + updates + dispatches + warranties |
+| `vendorPortalService.acceptPurchaseOrder(poId)` | `/api/vendor/purchase-orders/:poId/accept` | `POST` | `vendor` | Transitions `ISSUED → AGREEMENT_PENDING` |
+| `vendorPortalService.declinePurchaseOrder(poId, reason)` | `/api/vendor/purchase-orders/:poId/decline` | `POST` | `vendor` | Transitions `ISSUED → DECLINED` |
+| `vendorPortalService.requestPoChange(payload)` | `/api/vendor/purchase-orders/:poId/change-requests` | `POST` | `vendor` | Creates `PoChangeRequest` |
+| `vendorPortalService.signAgreement(payload)` | `/api/vendor/purchase-orders/:poId/agreement/sign` | `POST` | `vendor` | Records typed signature + template version |
+| `vendorPortalService.postProcurementUpdate(payload)` | `/api/vendor/purchase-orders/:poId/procurement-updates` | `POST` | `vendor` | Append-only factory update + up to 5 photos |
+| `vendorPortalService.markLineReady(poId, lineId)` | `/api/vendor/purchase-orders/:poId/lines/:lineId/ready` | `POST` | `vendor` | Updates line ready quantity |
+| `vendorPortalService.submitPoDispatch(payload)` | `/api/vendor/dispatches` | `POST` | `vendor` | Creates consignment with `poId` + `DispatchLink` |
+| `vendorPortalService.listConsignments(params)` | `/api/vendor/consignments` | `GET` | `vendor` | Scoped paginated consignments |
+| `vendorPortalService.getConsignmentDetail(id)` | `/api/vendor/consignments/:id` | `GET` | `vendor` | Consignment + trip summary + discrepancies + warranties |
+| `vendorPortalService.listDiscrepancies()` / `getDiscrepancy(id)` | `/api/vendor/discrepancies` | `GET` | `vendor` | Scoped discrepancies |
+| `vendorPortalService.submitDiscrepancyExplanation(payload)` | `/api/vendor/discrepancies/:id/responses` | `POST` | `vendor` | Vendor explanation / shortage acceptance / replacement proposal |
+| `vendorPortalService.listWarrantyHandovers()` / `submitWarrantyHandover(payload)` | `/api/vendor/warranties` | `GET`/`POST` | `vendor` | Serial numbers + warranty card / test report / datasheet |
+| `vendorPortalService.listPayments()` | `/api/vendor/payments` | `GET` | `vendor` | Read-only payment milestones + scorecard trend |
+| `vendorPortalService.listNotifications()` / `markNotificationRead` / `markAllNotificationsRead` | `/api/vendor/notifications` | `GET`/`POST` | `vendor` | Vendor alert inbox |
+| `poAdminService.listPurchaseOrders` / `getPurchaseOrderDetail` | `/api/management/purchase-orders` | `GET` | `viewer` | Staff view of all POs |
+| `poAdminService.createAndIssuePo(payload)` | `/api/management/purchase-orders` | `POST` | `admin`/`poc` | Issues new PO (`po.create`) |
+| `poAdminService.cancelPo(poId, reason)` | `/api/management/purchase-orders/:poId/cancel` | `POST` | `admin` | Cancels PO (`po.cancel`) |
+| `poAdminService.reviewChangeRequest(payload)` | `/api/management/purchase-orders/change-requests/:id/decision` | `POST` | `admin`/`poc` | Accepts/rejects vendor change request (`po.change.review`) |
+| `poAdminService.reviewWarrantyHandover(payload)` | `/api/management/warranties/:id/decision` | `POST` | `admin`/`poc` | Accepts/rejects warranty handover (`warranty.review`) |
+| `poAdminService.listAgreementTemplates` / `createAgreementTemplate` | `/api/management/agreement-templates` | `GET`/`POST` | `viewer`/`admin` | Versioned T&C templates |
+| `poAdminService.listVendorAccounts` / `onboardVendor` / `setVendorStatus` / `verifyVendorDocument` | `/api/management/vendors` | `GET`/`POST`/`PATCH` | `admin`/`poc` | Onboard with one-time password, verify GST/PAN, suspend/reactivate (`vendor.manage`) |
+
+---
+
+## Design System
+
+The unified visual language shared by the **Trader Portal**, **Management Console**, and **Vendor Portal** is documented from the live codebase:
+
+- **[frontend.md](./frontend.md)** — Canonical design system source of truth (color tokens, typography, spacing/elevation, motion, shell layout, component catalogue, accessibility, section theming, and the "How to apply to a new section" checklist).
+- **[STYLE_AUDIT.md](./STYLE_AUDIT.md)** — Full audit comparing `frontend.legacy.md`, hand-tuned Trader/Management code, and Vendor alignment fixes.
+- **[STYLE_PARITY.md](./STYLE_PARITY.md)** — Cross-portal parity verification matrix and automated grep audit results.
 
 ---
 

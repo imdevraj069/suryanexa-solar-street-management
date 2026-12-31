@@ -57,7 +57,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/cn";
 
 const FIXABLE_SECTIONS = [
-  "Loading Video (60–180s & Plate Visibility)",
+  "Loading Video (20–180s & Plate Visibility)",
   "Vehicle Number Plate Photo",
   "E-Way Bill Document / Dates",
   "Driver Licence Details",

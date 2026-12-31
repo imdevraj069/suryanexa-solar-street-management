@@ -86,8 +86,7 @@ export default function DiscrepanciesPage() {
             Discrepancies
           </h1>
           <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
-            Payment milestones remain locked until open shortage, damage, or
-            wrong-item discrepancies are resolved.
+            Track and resolve open shortage, damage, or wrong-item claims across deliveries.
           </p>
         </div>
       </div>
@@ -187,7 +186,7 @@ export default function DiscrepanciesPage() {
                       </Badge>
                       {!isResolved && (
                         <Badge variant="zinc" className="text-[11px]">
-                          <Lock className="h-3 w-3" /> Payment Held
+                          <Lock className="h-3 w-3" /> Action Needed
                         </Badge>
                       )}
                     </div>

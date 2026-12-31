@@ -25,8 +25,14 @@ export function ConsignmentStatusBadge({
   short = false,
   className,
 }: ConsignmentStatusBadgeProps) {
-  const meta =
-    CONSIGNMENT_STATUS_META[status] || CONSIGNMENT_STATUS_META.DRAFT;
+  const meta = CONSIGNMENT_STATUS_META[status];
+  if (!meta) {
+    return (
+      <Badge variant="zinc" className={className}>
+        {short ? "Unknown" : `Unknown (${String(status || "—")})`}
+      </Badge>
+    );
+  }
   return (
     <Badge
       variant={meta.badgeVariant}

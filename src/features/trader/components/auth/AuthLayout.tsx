@@ -25,12 +25,12 @@ export function AuthLayout({
       headlineLine2="Suppliers"
       subheadline="Manage solar street-light stock, verify dispatch paperwork, and record loading proof seamlessly on one platform."
       features={[
-        "Live 60–180s loading yard video proof with GPS stamping",
+        "Live 20–180s loading yard video proof with GPS stamping",
         "GST E-Way Bill, driver DL & plate verification workflows",
         "Real-time Surya Sangam clearances & milestone tracking",
       ]}
       stats={[
-        { value: "60–180s", label: "Yard Video Proof" },
+        { value: "20–180s", label: "Yard Video Proof" },
         { value: "12-Digit", label: "E-Way Verification" },
         { value: "Real-Time", label: "Escrow Clearances" },
       ]}

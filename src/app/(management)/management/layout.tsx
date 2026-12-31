@@ -174,6 +174,7 @@ export default function ManagementLayout({
 
         <ManagementHeader
           staff={staff}
+          openDiscrepanciesCount={openDiscrepancyCount}
           onOpenMobileDrawer={() => setDrawerOpen(true)}
         />
 

@@ -1,6 +1,7 @@
 export type TraderRole = "trader";
+export type VendorRole = "vendor";
 export type StaffRole = "admin" | "poc" | "viewer";
-export type AppRole = TraderRole | StaffRole;
+export type AppRole = TraderRole | VendorRole | StaffRole;
 
 export interface User {
   id: string;
@@ -188,9 +189,29 @@ export interface ConsignmentTimelineEvent {
   note?: string;
 }
 
+export interface ConsignmentShipment {
+  id: string; // e.g. "SHP-1"
+  label: string; // e.g. "Shipment 1"
+  items: ConsignmentItem[];
+  ewayBill?: Partial<EWayBill>;
+  sameEwayBillAs?: string; // shipment id whose E-Way Bill is reused
+  driver?: Partial<Driver>;
+  sameDriverAs?: string; // shipment id whose driver is reused
+  vehicle?: Partial<Vehicle>;
+  sameVehicleAs?: string; // shipment id whose vehicle is reused
+  loadingProof?: LoadingProof;
+  status?: ConsignmentStatus;
+  submittedAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface Consignment {
   id: string;
   traderId: string;
+  vendorId?: string;
+  poId?: string;
+  consignmentLabel?: string;
   traderBusinessName?: string;
   poNumber?: string;
   projectId?: string;
@@ -204,6 +225,8 @@ export interface Consignment {
   driver?: Partial<Driver>;
   vehicle?: Partial<Vehicle>;
   loadingProof?: LoadingProof;
+  isSplitShipment?: boolean;
+  shipments?: ConsignmentShipment[];
   declarationAccepted: boolean;
   rejectionReason?: string;
   resubmissionReason?: string;
@@ -230,6 +253,8 @@ export interface ConsignmentDraft {
   driver?: Partial<Driver>;
   vehicle?: Partial<Vehicle>;
   loadingProof?: LoadingProof;
+  isSplitShipment?: boolean;
+  shipments?: ConsignmentShipment[];
   declarationAccepted: boolean;
   resubmissionReason?: string;
   resubmissionRequestedFields?: string[];
@@ -662,6 +687,9 @@ export interface SlaConfig {
   checkpointIntervalKm: number;
   defaultGeofenceMeters: number;
   ewayExpiringWarningHours?: number;
+  vendorResponseWindowHours?: number;
+  vendorUpdateIntervalHours?: number;
+  warrantyDocDueDays?: number;
 }
 
 export interface RouteTatOverride {
@@ -694,9 +722,14 @@ export interface UserNotificationPrefs {
 
 export type DefaultLandingRoute =
   | "/management/dashboard"
+  | "/management/analytics"
   | "/management/verification"
   | "/management/consignments"
-  | "/management/tracking";
+  | "/management/tracking"
+  | "/management/surveys"
+  | "/management/agents"
+  | "/management/driver"
+  | "/management/clusters";
 
 export interface UserDisplayPrefs {
   defaultLandingPage: DefaultLandingRoute;
@@ -770,5 +803,428 @@ export interface ApiErrorPayload {
   code: string;
   message: string;
   status: number;
+  fieldErrors?: Record<string, string>;
+  requestId?: string;
   details?: Record<string, unknown>;
+}
+
+// =====================================================================
+// VENDOR PORTAL & PURCHASE ORDER DOMAIN MODEL
+// =====================================================================
+
+export type VendorStatus = "ACTIVE" | "SUSPENDED";
+export type VendorDocStatus = "PENDING" | "SUBMITTED" | "VERIFIED" | "REJECTED";
+
+export interface VendorDocumentItem {
+  kind: "GST_CERT" | "PAN_CARD";
+  assetId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  status: VendorDocStatus;
+  rejectionReason?: string;
+  uploadedAt: string;
+}
+
+export interface VendorAccount {
+  id: string;
+  vendorCode: string; // e.g. VND-001
+  company: string;
+  contact: string;
+  email: string;
+  phone: string;
+  gstin: string;
+  categoriesSupplied: ProductCategory[];
+  regions: string[];
+  status: VendorStatus;
+  onboardedAt: string;
+  mustChangePassword: boolean;
+  yardAddress?: string;
+  yardCity?: string;
+  bankAccountName?: string;
+  bankAccountNumber?: string; // stored raw in mock, masked in UI
+  bankIfsc?: string;
+  bankName?: string;
+  documents: VendorDocumentItem[];
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VendorSession {
+  userId: string;
+  vendorId: string;
+  vendorCode: string;
+  email: string;
+  name: string;
+  company: string;
+  role: VendorRole;
+  issuedAt: string;
+  token: string;
+  mustChangePassword?: boolean;
+}
+
+export type PurchaseOrderStatus =
+  | "ISSUED"
+  | "ACCEPTED"
+  | "DECLINED"
+  | "CHANGE_REQUESTED"
+  | "AGREEMENT_PENDING"
+  | "AGREEMENT_SIGNED"
+  | "IN_PRODUCTION"
+  | "PARTIALLY_READY"
+  | "READY_FOR_DISPATCH"
+  | "DISPATCHED"
+  | "PARTIALLY_DELIVERED"
+  | "CLOSED"
+  | "CANCELLED";
+
+export interface PurchaseOrderLine {
+  lineId: string;
+  productId: string;
+  productName: string;
+  category: ProductCategory;
+  spec: string;
+  brand: string;
+  quantity: number;
+  unit: string;
+  unitPriceInr: number;
+  deliverySiteId?: string;
+  deliverySiteName: string;
+  consignmentLabel: string; // e.g. "A", "B", "C"
+  readyQuantity: number;
+  dispatchedQuantity: number;
+  deliveredQuantity: number;
+  serialTracking?: boolean;
+  warrantyMonths?: number;
+}
+
+export interface PurchaseOrderTimelineEntry {
+  status: PurchaseOrderStatus;
+  timestamp: string;
+  actor: string;
+  actorRole: AppRole | "system";
+  note?: string;
+}
+
+export interface PurchaseOrder {
+  id: string; // NX-PO-000001
+  projectId: string;
+  projectName: string;
+  vendorId: string;
+  vendorCompany: string;
+  lines: PurchaseOrderLine[];
+  subtotalInr: number;
+  gstInr: number;
+  totalInr: number;
+  issueDate: string; // ISO UTC
+  requiredByDate: string; // ISO UTC
+  standardTermsTemplateId: string;
+  standardTermsVersion: number;
+  status: PurchaseOrderStatus;
+  declineReason?: string;
+  cancelReason?: string;
+  signedAgreementId?: string;
+  lastProcurementUpdateAt?: string;
+  timeline: PurchaseOrderTimelineEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PoChangeRequestStatus = "PENDING" | "ACCEPTED" | "REJECTED";
+
+export interface PoChangeRequest {
+  id: string;
+  poId: string;
+  vendorId: string;
+  vendorCompany: string;
+  proposedChanges: Array<{
+    lineId?: string;
+    field: "quantity" | "unitPriceInr" | "requiredByDate";
+    label: string;
+    oldValue: string;
+    newValue: string;
+  }>;
+  reason: string;
+  status: PoChangeRequestStatus;
+  managementReply?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface AgreementTemplate {
+  id: string;
+  version: number;
+  title: string;
+  bodyText: string;
+  effectiveFrom: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface SignedAgreement {
+  id: string;
+  poId: string;
+  vendorId: string;
+  vendorCompany: string;
+  templateId: string;
+  templateVersion: number;
+  typedSignatureName: string;
+  acceptedAt: string;
+  acceptedFromIp: string;
+  createdAt: string;
+}
+
+export type ProcurementStage =
+  | "MATERIALS_SOURCED"
+  | "IN_MANUFACTURING"
+  | "QC_AT_FACTORY"
+  | "READY";
+
+export interface ProcurementUpdate {
+  id: string;
+  poId: string;
+  vendorId: string;
+  lineId?: string;
+  stage: ProcurementStage;
+  percentComplete: number;
+  expectedReadyDate: string;
+  note: string;
+  photoAssetIds: string[];
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface DispatchLink {
+  id: string;
+  poId: string;
+  vendorId: string;
+  consignmentId: string;
+  lines: Array<{
+    lineId: string;
+    productId: string;
+    productName: string;
+    dispatchedQty: number;
+  }>;
+  createdAt: string;
+}
+
+export type WarrantyHandoverStatus =
+  | "PENDING"
+  | "SUBMITTED"
+  | "ACCEPTED"
+  | "REJECTED";
+
+export interface WarrantyHandoverDoc {
+  kind: "WARRANTY_CARD" | "TEST_REPORT" | "DATASHEET";
+  assetId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface WarrantyHandover {
+  id: string;
+  poId?: string;
+  consignmentId: string;
+  vendorId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  serialNumbers: string[];
+  warrantyMonths: number;
+  documents: WarrantyHandoverDoc[];
+  status: WarrantyHandoverStatus;
+  rejectionReason?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VendorNotification {
+  id: string;
+  vendorId: string;
+  severity: "info" | "warning" | "error" | "success";
+  title: string;
+  message: string;
+  linkHref?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+/* =========================================================================
+ * Field Operations (Agents, Drivers, Surveys) — Frontend-Only Mock Types
+ * ========================================================================= */
+
+export type FieldAgentStatus = "active" | "inactive";
+
+export interface AgentProjectAssignment {
+  projectId: string;
+  projectName: string;
+  projectCode: string;
+  assignedLatitude?: number | null;
+  assignedLongitude?: number | null;
+  geofenceRadiusKm?: number | null;
+  assignedAt: string;
+  status: "active" | "inactive";
+}
+
+export interface FieldAgent {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  status: FieldAgentStatus;
+  activeAssignment?: AgentProjectAssignment | null;
+  surveysSubmitted: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DriverCheckpointType = "origin" | "checkpoint" | "destination";
+
+export interface DriverCheckpoint {
+  id: string;
+  driverId: string;
+  name: string;
+  type: DriverCheckpointType;
+  latitude: number;
+  longitude: number;
+  sequenceOrder: number;
+  isCrossed: boolean;
+  createdAt: string;
+}
+
+export interface TruckDriver {
+  id: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  vehicleNumber?: string;
+  trackingToken: string;
+  isActive: boolean;
+  tempPassword?: string;
+  lastLatitude?: number | null;
+  lastLongitude?: number | null;
+  lastUpdatedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SurveyReviewStatus =
+  | "submitted"
+  | "under_review"
+  | "approved"
+  | "rejected"
+  | "shifting_requested";
+
+export interface SiteSurvey {
+  id: string;
+  poleId: string;
+  siteName?: string;
+  projectId: string;
+  projectName: string;
+  villageName: string;
+  agentId: string;
+  agentName: string;
+  latitude: number;
+  longitude: number;
+  recommendedWattage?: string;
+  shadingStatus?: string;
+  remarks?: string;
+  reviewStatus: SurveyReviewStatus;
+  reviewReason?: string;
+  suggestedLatitude?: number | null;
+  suggestedLongitude?: number | null;
+  photoLabel?: string;
+  hasPhoto: boolean;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+/* =========================================================================
+ * Partner Organizations, Members & Supply Packages — Mock Types
+ * ========================================================================= */
+
+export type PartnerOrgType = "trader" | "vendor";
+export type PartnerOrgRole = "owner" | "manager" | "staff";
+
+export interface PartnerOrganization {
+  id: string;
+  name: string;
+  type: PartnerOrgType;
+  gstNumber?: string;
+  status: "active" | "inactive";
+  createdAt: string;
+}
+
+export interface PartnerOrgMember {
+  id: string;
+  organizationId: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  orgRole: PartnerOrgRole;
+  status: "active" | "inactive";
+  createdAt: string;
+}
+
+export interface PartnerProjectLink {
+  id: string;
+  projectId: string;
+  organizationId: string;
+  role: PartnerOrgType;
+  assignedAt: string;
+}
+
+export interface SupplyPackageLink {
+  id: string;
+  projectId: string;
+  traderOrgId: string;
+  vendorOrgId: string;
+  status: "active" | "archived";
+  createdAt: string;
+}
+
+/* =========================================================================
+ * Location Clusters & Agent Detail Telemetry — Mock Types
+ * ========================================================================= */
+
+export type ClusterStatus = "draft" | "finalized";
+
+export interface LocationCluster {
+  id: string;
+  projectId: string;
+  name: string;
+  code?: string;
+  status: ClusterStatus;
+  heatmapColor: string;
+  warehouseName?: string;
+  dropLocationName?: string;
+  dropLatitude?: number | null;
+  dropLongitude?: number | null;
+  surveyIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentGpsPoint {
+  lat: number;
+  lng: number;
+  accuracyM?: number | null;
+  speedMps?: number | null;
+  recordedAt: string;
+}
+
+export interface AgentShiftRecord {
+  id: string;
+  agentId: string;
+  status: "active" | "completed";
+  startedAt: string;
+  endedAt?: string | null;
+  totalDistanceKm: number;
 }

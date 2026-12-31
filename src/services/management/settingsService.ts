@@ -84,6 +84,9 @@ const SLA_FIELD_LABELS: Record<keyof SlaConfig, string> = {
   checkpointIntervalKm: "Checkpoint Interval (km)",
   defaultGeofenceMeters: "Default Site Geofence (m)",
   ewayExpiringWarningHours: "E-Way Expiry Warning (hrs)",
+  vendorResponseWindowHours: "Vendor PO Response Window (hrs)",
+  vendorUpdateIntervalHours: "Vendor Update Interval (hrs)",
+  warrantyDocDueDays: "Warranty Doc Due (days)",
 };
 
 const DEFAULT_ROUTE_OVERRIDES: RouteTatOverride[] = [

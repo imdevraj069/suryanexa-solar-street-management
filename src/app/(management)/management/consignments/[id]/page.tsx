@@ -10,7 +10,7 @@ import {
   ClipboardCheck,
   Download,
   FileText,
-  IndianRupee,
+  GitFork,
   MapPin,
   Package,
   Phone,
@@ -26,7 +26,6 @@ import type {
   Consignment,
   ConsignmentStatus,
   Discrepancy,
-  PaymentMilestone,
   ReceiptRecord,
   Trip,
   VerificationReview,
@@ -40,6 +39,10 @@ import {
   formatShortDate,
   formatTimer,
 } from "@/lib/formatters";
+import {
+  getConsignmentTotalInvoiceValue,
+  isSplitConsignment,
+} from "@/lib/shipments";
 import { mediaService } from "@/services/shared/mediaService";
 import { consignmentAdminService } from "@/services/management/consignmentAdminService";
 import { useStaff } from "@/features/management/context/StaffContext";
@@ -47,6 +50,7 @@ import { ManagementBreadcrumbs } from "@/features/management/components/Manageme
 import { ViewerReadOnlyBanner } from "@/features/management/components/ModuleShellCard";
 import { ReceiptReconciliationModal } from "@/features/management/components/ReceiptReconciliationModal";
 import { ConsignmentStatusBadge } from "@/components/ui/ConsignmentStatusBadge";
+import { ShipmentsBreakdown } from "@/components/consignments/ShipmentsBreakdown";
 import { VideoPlayer } from "@/components/ui/VideoPlayer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -64,7 +68,6 @@ export default function ManagementConsignmentDetailPage() {
   const [trip, setTrip] = useState<Trip | null>(null);
   const [receipt, setReceipt] = useState<ReceiptRecord | null>(null);
   const [discrepancy, setDiscrepancy] = useState<Discrepancy | null>(null);
-  const [payment, setPayment] = useState<PaymentMilestone | null>(null);
   const [auditTrail, setAuditTrail] = useState<AuditLogEntry[]>([]);
   const [nextTransitions, setNextTransitions] = useState<
     Array<{ to: ConsignmentStatus; label: string }>
@@ -95,7 +98,6 @@ export default function ManagementConsignmentDetailPage() {
       setTrip(detail.trip);
       setReceipt(detail.receipt);
       setDiscrepancy(detail.discrepancy);
-      setPayment(detail.payment);
       setAuditTrail(detail.auditTrail);
       setNextTransitions(detail.nextTransitions);
     } catch {
@@ -248,6 +250,12 @@ export default function ManagementConsignmentDetailPage() {
                 {consignment.id}
               </h1>
               <ConsignmentStatusBadge status={consignment.status} />
+              {isSplitConsignment(consignment) && consignment.shipments && (
+                <Badge variant="emerald" className="font-mono">
+                  <GitFork className="h-3.5 w-3.5" />
+                  {consignment.shipments.length} Shipments
+                </Badge>
+              )}
             </div>
             <p className="mt-1 font-sans text-xs sm:text-sm text-zinc-600">
               {consignment.traderBusinessName || consignment.traderId}
@@ -314,6 +322,11 @@ export default function ManagementConsignmentDetailPage() {
 
       <ViewerReadOnlyBanner contextLabel="Status transitions and verification actions" />
 
+      {/* Split Shipments Breakdown (when shipped in multiple shipments) */}
+      {isSplitConsignment(consignment) && (
+        <ShipmentsBreakdown consignment={consignment} />
+      )}
+
       {/* 1. Overview & Timeline */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <section className="lg:col-span-5 rounded-3xl border border-[#ece8dc] bg-white p-5 shadow-xs space-y-4">
@@ -324,7 +337,7 @@ export default function ManagementConsignmentDetailPage() {
             <div className="rounded-xl bg-[#FAF8F3] border border-[#ece8dc] p-3">
               <dt className="text-zinc-500">Invoice Value</dt>
               <dd className="mt-0.5 font-mono text-sm font-extrabold text-emerald-700">
-                {formatINR(consignment.ewayBill?.invoiceValue)}
+                {formatINR(getConsignmentTotalInvoiceValue(consignment))}
               </dd>
             </div>
             <div className="rounded-xl bg-[#FAF8F3] border border-[#ece8dc] p-3">
@@ -583,7 +596,7 @@ export default function ManagementConsignmentDetailPage() {
         </section>
       </div>
 
-      {/* 4. Tracking, Receipt, Discrepancy & Payment Summary */}
+      {/* 4. Tracking, Receipt & Discrepancy Summary */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Tracking & Receipt */}
         <section className="rounded-3xl border border-[#ece8dc] bg-white p-5 shadow-xs space-y-4">
@@ -721,84 +734,36 @@ export default function ManagementConsignmentDetailPage() {
           )}
         </section>
 
-        {/* Payment & Audit Trail */}
-        <section className="rounded-3xl border border-[#ece8dc] bg-white p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 font-display text-sm sm:text-base font-bold text-zinc-950">
-              <IndianRupee className="h-4 w-4 text-emerald-700" />
-              Payment Milestone &amp; Audit
-            </h3>
-            {can(staff.role, "payments:view") && (
-              <Link
-                href="/management/payments"
-                className="font-sans text-xs font-semibold text-emerald-700 hover:underline"
-              >
-                Open Payments
-              </Link>
-            )}
-          </div>
-
-          {payment ? (
-            <div className="rounded-2xl border border-[#ece8dc] bg-[#FAF8F3] p-3.5 text-xs space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="font-mono font-bold text-zinc-950">
-                  {payment.id} · {formatINR(payment.amountInr)}
-                </span>
-                <Badge
-                  variant={
-                    payment.status === "RELEASED"
-                      ? "green"
-                      : payment.status === "ELIGIBLE"
-                      ? "emerald"
-                      : "amber"
-                  }
-                >
-                  {payment.status}
-                </Badge>
-              </div>
-              <p className="text-zinc-600">{payment.eligibilityReason}</p>
-              {payment.referenceNumber && (
-                <p className="font-mono text-emerald-800 font-semibold">
-                  UTR / Reference: {payment.referenceNumber}
-                </p>
-              )}
-            </div>
-          ) : (
+        {/* Audit Trail */}
+        <section className="rounded-3xl border border-[#ece8dc] bg-white p-5 shadow-xs space-y-3">
+          <h3 className="flex items-center gap-1.5 font-display text-sm sm:text-base font-bold text-zinc-950">
+            <ScrollText className="h-4 w-4 text-emerald-700" />
+            Audit Trail ({auditTrail.length})
+          </h3>
+          {auditTrail.length === 0 ? (
             <p className="font-sans text-xs text-zinc-500">
-              Payment milestone becomes visible once arrival/receipt is logged.
+              No audit logs recorded for this consignment yet.
             </p>
-          )}
-
-          <div className="space-y-2 border-t border-zinc-100 pt-3">
-            <h4 className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-zinc-500">
-              <ScrollText className="h-3.5 w-3.5" />
-              Audit Trail ({auditTrail.length})
-            </h4>
-            {auditTrail.length === 0 ? (
-              <p className="font-sans text-xs text-zinc-500">
-                No audit logs recorded for this consignment yet.
-              </p>
-            ) : (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {auditTrail.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-xl border border-[#ece8dc] bg-[#FAF8F3] px-3 py-2 text-[11px]"
-                  >
-                    <div className="flex justify-between gap-2 font-semibold text-zinc-900">
-                      <span>{log.action}</span>
-                      <span className="font-mono text-zinc-500">
-                        {formatDateTime(log.timestamp)}
-                      </span>
-                    </div>
-                    <p className="text-zinc-600">
-                      {log.actorName} ({log.actorRole}) — {log.summary}
-                    </p>
+          ) : (
+            <div className="space-y-1.5 max-h-60 overflow-y-auto surya-scrollbar pr-1">
+              {auditTrail.map((log) => (
+                <div
+                  key={log.id}
+                  className="rounded-xl border border-[#ece8dc] bg-[#FAF8F3] px-3 py-2 text-[11px]"
+                >
+                  <div className="flex justify-between gap-2 font-semibold text-zinc-900">
+                    <span>{log.action}</span>
+                    <span className="font-mono text-zinc-500">
+                      {formatDateTime(log.timestamp)}
+                    </span>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <p className="text-zinc-600">
+                    {log.actorName} ({log.actorRole}) — {log.summary}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 

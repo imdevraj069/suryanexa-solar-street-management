@@ -178,7 +178,7 @@ export function Modal({
             }}
             transition={{ duration: MOTION_DURATION.modalIn, ease: EASE_OUT }}
             className={cn(
-              "relative z-10 my-auto max-h-[92vh] w-full overflow-y-auto rounded-3xl border border-zinc-200 bg-white p-5 sm:p-8 text-zinc-900 shadow-2xl outline-none",
+              "relative z-10 my-auto max-h-[92vh] w-full overflow-y-auto surya-scrollbar rounded-3xl border border-zinc-200 bg-white p-5 sm:p-8 text-zinc-900 shadow-2xl outline-none",
               SIZE_CLASSES[size],
               className
             )}

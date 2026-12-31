@@ -448,7 +448,7 @@ export function FleetLeafletMap({
           disabled={refreshing}
           aria-label="Refresh map telemetry"
           title="Refresh telemetry"
-          className="btn-press absolute bottom-7 right-3 z-[400] flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/95 text-zinc-700 shadow-md backdrop-blur-xs transition-colors hover:bg-white hover:text-emerald-700 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+          className="btn-press absolute bottom-7 right-3 z-[20] flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200/80 bg-white/95 text-zinc-700 shadow-md backdrop-blur-xs transition-colors hover:bg-white hover:text-emerald-700 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
         >
           <RefreshCw
             className={`h-4 w-4 ${refreshing ? "animate-spin text-emerald-700" : ""}`}

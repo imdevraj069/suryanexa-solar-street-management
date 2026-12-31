@@ -5,47 +5,121 @@ import type {
   StaffSession,
   StaffUser,
   User,
+  VendorSession,
 } from "@/types";
 import { detectIdentifierType, normalizeIndianPhone } from "@/lib/formatters";
 import { can, isStaffRole, type PermissionAction } from "@/lib/permissions";
+import { ApiClientError } from "./apiClient";
 import {
   clearMgmtSessionCookie,
   clearTraderSessionCookie,
+  clearVendorSessionCookie,
   isBrowser,
   readJsonStorage,
   setMgmtSessionCookie,
   setTraderSessionCookie,
+  setVendorSessionCookie,
   STORAGE_KEYS,
   writeJsonStorage,
 } from "./localStore";
 
-export class UnauthorizedError extends Error {
-  readonly code = "UNAUTHORIZED";
-  readonly status = 401;
-  constructor(message = "Authentication required. Please sign in.") {
-    super(message);
+export class UnauthorizedError extends ApiClientError {
+  constructor(message = "Authentication required. Please sign in.", requestId?: string) {
+    super({ code: "UNAUTHORIZED", message, status: 401, requestId });
     this.name = "UnauthorizedError";
   }
 }
 
-export class ForbiddenError extends Error {
-  readonly code = "FORBIDDEN";
-  readonly status = 403;
+export class ForbiddenError extends ApiClientError {
   constructor(
-    message = "You do not have permission to perform this action."
+    message = "You do not have permission to perform this action.",
+    requestId?: string
   ) {
-    super(message);
+    super({ code: "FORBIDDEN", message, status: 403, requestId });
     this.name = "ForbiddenError";
   }
 }
 
-export class ValidationError extends Error {
-  readonly code = "VALIDATION_ERROR";
-  readonly status = 400;
-  constructor(message: string) {
-    super(message);
+export class ValidationError extends ApiClientError {
+  constructor(
+    message: string,
+    fieldErrors?: Record<string, string>,
+    requestId?: string
+  ) {
+    super({ code: "VALIDATION_ERROR", message, status: 400, fieldErrors, requestId });
     this.name = "ValidationError";
   }
+}
+
+export class ConflictError extends ApiClientError {
+  constructor(
+    message = "This record was modified by someone else. Please reload and try again.",
+    requestId?: string
+  ) {
+    super({ code: "CONFLICT", message, status: 409, requestId });
+    this.name = "ConflictError";
+  }
+}
+
+const LOGOUT_CHANNEL = "suryanexa-auth-sync";
+const LOGOUT_STORAGE_KEY = "suryanexa_logout_signal";
+
+export function broadcastLogout(portal: "trader" | "management" | "vendor"): void {
+  if (!isBrowser()) return;
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(LOGOUT_CHANNEL);
+      ch.postMessage({ type: "LOGOUT", portal, at: Date.now() });
+      ch.close();
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    window.localStorage.setItem(
+      LOGOUT_STORAGE_KEY,
+      JSON.stringify({ portal, at: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function subscribeCrossTabLogout(
+  portal: "trader" | "management" | "vendor",
+  onLogout: () => void
+): () => void {
+  if (!isBrowser()) return () => {};
+  let ch: BroadcastChannel | null = null;
+
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      ch = new BroadcastChannel(LOGOUT_CHANNEL);
+      ch.onmessage = (evt: MessageEvent<{ type?: string; portal?: string }>) => {
+        if (evt.data?.type === "LOGOUT" && evt.data.portal === portal) {
+          onLogout();
+        }
+      };
+    }
+  } catch {
+    ch = null;
+  }
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== LOGOUT_STORAGE_KEY || !e.newValue) return;
+    try {
+      const parsed = JSON.parse(e.newValue) as { portal?: string };
+      if (parsed.portal === portal) onLogout();
+    } catch {
+      // ignore
+    }
+  };
+
+  window.addEventListener("storage", onStorage);
+  return () => {
+    ch?.close();
+    window.removeEventListener("storage", onStorage);
+  };
 }
 
 export interface StoredTraderRecord extends User {
@@ -242,6 +316,79 @@ export function isStaffAccountIdentifier(identifier: string): boolean {
 export function isTraderAccountIdentifier(identifier: string): boolean {
   const traders = ensureSeededTraders();
   return traders.some((t) => matchesIdentifier(t, identifier));
+}
+
+const KNOWN_SEEDED_VENDOR_EMAILS = new Set([
+  "vendor1@suryanexa-demo.com",
+  "vendor2@suryanexa-demo.com",
+  "vendor3@suryanexa-demo.com",
+]);
+const KNOWN_SEEDED_VENDOR_PHONES = new Set([
+  "9839200001",
+  "9839200002",
+  "9839200003",
+]);
+
+export function isVendorAccountIdentifier(identifier: string): boolean {
+  if (!isBrowser()) return false;
+  const trimmed = identifier.trim();
+  const kind = detectIdentifierType(trimmed);
+  const vendors = readJsonStorage<Array<{ email: string; phone: string }>>(
+    STORAGE_KEYS.VENDOR_ACCOUNTS,
+    []
+  );
+  if (vendors.length > 0) {
+    return vendors.some((v) => matchesIdentifier(v, trimmed));
+  }
+  if (kind === "email") {
+    return KNOWN_SEEDED_VENDOR_EMAILS.has(trimmed.toLowerCase());
+  }
+  if (kind === "phone") {
+    return KNOWN_SEEDED_VENDOR_PHONES.has(normalizeIndianPhone(trimmed));
+  }
+  return false;
+}
+
+export function readVendorSessionSync(): VendorSession | null {
+  if (!isBrowser()) return null;
+  const session = readJsonStorage<VendorSession | null>(
+    STORAGE_KEYS.VENDOR_SESSION,
+    null
+  );
+  if (!session || session.role !== "vendor") {
+    clearVendorSessionCookie();
+    return null;
+  }
+  const vendors = readJsonStorage<
+    Array<{
+      id: string;
+      status: "ACTIVE" | "SUSPENDED";
+      company: string;
+      contact: string;
+      mustChangePassword?: boolean;
+    }>
+  >(STORAGE_KEYS.VENDOR_ACCOUNTS, []);
+  const matched = vendors.find(
+    (v) => v.id === session.vendorId && v.status === "ACTIVE"
+  );
+  if (!matched) {
+    clearVendorSessionCookie();
+    return null;
+  }
+  return {
+    ...session,
+    role: "vendor",
+    company: matched.company,
+    name: matched.contact,
+    mustChangePassword: Boolean(matched.mustChangePassword),
+  };
+}
+
+export function requireVendorSession(): VendorSession {
+  const session = readVendorSessionSync();
+  assertRole(session, ["vendor"]);
+  setVendorSessionCookie(session.vendorId);
+  return session;
 }
 
 export function readTraderSessionSync(): AuthSession | null {
