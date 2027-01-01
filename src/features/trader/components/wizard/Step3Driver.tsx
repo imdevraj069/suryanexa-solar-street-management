@@ -143,7 +143,7 @@ export function Step3Driver({
     if (value?.photoAssetId) {
       void mediaService.deleteBlob(value.photoAssetId);
     }
-    setValue("photoAssetId", undefined, { shouldDirty: true });
+    setValue("photoAssetId", "", { shouldDirty: true });
     setPreview(null);
     onChange({
       ...value,

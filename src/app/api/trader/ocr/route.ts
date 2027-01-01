@@ -99,6 +99,35 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
+  const formData = await req.formData().catch(() => null);
+  if (!formData) {
+    return NextResponse.json({ ok: false, error: "Invalid multipart form data" }, { status: 400 });
+  }
+
+  const file = formData.get("file");
+  const docType = String(formData.get("type") ?? "") as OcrDocType;
+
+  if (!file || !(file instanceof File)) {
+    return NextResponse.json({ ok: false, error: "File is required" }, { status: 400 });
+  }
+  if (!["eway_bill", "dl", "vehicle_plate"].includes(docType)) {
+    return NextResponse.json({ ok: false, error: "Invalid OCR document type" }, { status: 400 });
+  }
+
+  const mimeType = file.type || "image/jpeg";
+  if (!mimeType.startsWith("image/") && mimeType !== "application/pdf") {
+    return NextResponse.json(
+      { ok: false, error: "Only image or PDF files are supported for OCR" },
+      { status: 400 }
+    );
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return NextResponse.json(
+      { ok: false, error: "File exceeds 10 MB OCR limit" },
+      { status: 400 }
+    );
+  }
+
   const suryacalcUrl = (process.env.SURYACALC_URL || "https://suryacalc.suryasangam.com").replace(/\/+$/, "");
   const suryacalcKey = process.env.SURYACALC_MASTER_KEY;
 
@@ -170,35 +199,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { ok: false, error: "OCR service is not configured yet (missing SURYACALC_MASTER_KEY / GEMINI_API_KEY)." },
       { status: 503 }
-    );
-  }
-
-  const formData = await req.formData().catch(() => null);
-  if (!formData) {
-    return NextResponse.json({ ok: false, error: "Invalid multipart form data" }, { status: 400 });
-  }
-
-  const file = formData.get("file");
-  const docType = String(formData.get("type") ?? "") as OcrDocType;
-
-  if (!file || !(file instanceof File)) {
-    return NextResponse.json({ ok: false, error: "File is required" }, { status: 400 });
-  }
-  if (!["eway_bill", "dl", "vehicle_plate"].includes(docType)) {
-    return NextResponse.json({ ok: false, error: "Invalid OCR document type" }, { status: 400 });
-  }
-
-  const mimeType = file.type || "image/jpeg";
-  if (!mimeType.startsWith("image/") && mimeType !== "application/pdf") {
-    return NextResponse.json(
-      { ok: false, error: "Only image or PDF files are supported for OCR" },
-      { status: 400 }
-    );
-  }
-  if (file.size > 10 * 1024 * 1024) {
-    return NextResponse.json(
-      { ok: false, error: "File exceeds 10 MB OCR limit" },
-      { status: 400 }
     );
   }
 
